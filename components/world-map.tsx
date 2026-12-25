@@ -3,7 +3,7 @@ import LineArt from '@/components/line-art';
 import { useState } from 'react';
 import {
   type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
-  surveyRoutes,sendScouts,routes,idlePeople,explorers,regionalPeople,
+  surveyRoutes,sendScouts,expeditions,recallScouts,returnTime,routes,idlePeople,explorers,regionalPeople,
   investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
   resources,jobs,compendium,campNames
 } from '@/lib/game';
@@ -17,7 +17,10 @@ const home={id:'home',x:360,y:262,name:'Home'};
 type Props={game:Game;onChange:(fn:(g:Game)=>Game)=>void;openHome:()=>void};
 
 export default function WorldMap({game:g,onChange,openHome}:Props){
-  const [selected,select]=useState(g.trip?.id||'home');
+  const trips=expeditions(g);
+  const travelling=(id:string)=>trips.some(t=>t.id===id);
+  const [selected,select]=useState(trips[0]?.id||'home');
+  const trip=trips.find(t=>t.id===selected);
   const [team,setTeam]=useState(2);
   const [compact,collapse]=useState(false);
   const land=knownLand(g);
@@ -31,7 +34,7 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
   const f=flows[selected];
   const info=d&&c?campRates(c,d):null;
   const sites=Object.keys(g.camps||{}).length;
-  const title=(p:District)=>explored(p.id)?p.name:g.trip?.id===p.id?'Exploring':open.some(r=>r.id===p.id)?'Uncharted':'Beyond reach';
+  const title=(p:District)=>explored(p.id)?p.name:travelling(p.id)?'Exploring':open.some(r=>r.id===p.id)?'Uncharted':'Beyond reach';
   const update=(patch:Partial<Pick<Camp,'people'|'product'|'porters'|'automatic'|'relay'>>)=>onChange(n=>configureCamp(n,selected,patch));
   const color=(id:string)=>{
     const flow=flows[id];
@@ -48,16 +51,19 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
       {offer.need&&<small>{offer.need}</small>}
     </div>
   }
-  const active=land.find(x=>x.id===g.trip?.id);
-  const visible=land.filter(p=>!compact||g.camps?.[p.id]||p.id===selected||p.id===active?.id);
+
+  const visible=land.filter(p=>!compact||g.camps?.[p.id]||p.id===selected||travelling(p.id));
   return <section className="atlas">
     <header><div><small>THE SURROUNDING LANDS</small><h2>Home region</h2></div>
       <span>{g.surveyed?.length||0} / {atlas(g).length} surveyed · {sites} outposts · {fmt(idle)} idle</span>
       {sites>0&&<button aria-pressed={compact} onClick={()=>collapse(!compact)}>{compact?'Show all':'Routes only'}</button>}
     </header>
-    {g.trip&&active&&<button className="atlas-trip" onClick={()=>select(active.id)}>
-      {explorers(g)} explorers · {routes.find(x=>x.id===active.id)?.name} · {Math.ceil(g.trip.left*2/explorers(g))}s {g.paused?'paused':'left'}
-    </button>}
+    {trips.length>0&&<div className="parties">
+      {trips.map(t=><button key={t.id} className="atlas-trip" aria-pressed={t.id===selected} onClick={()=>select(t.id)}>
+        <LineArt id="compass" size={18}/>{routes.find(x=>x.id===t.id)?.name}
+        <small>{t.team??2} explorers · {returnTime(t)}s {g.paused?'paused':'left'}</small>
+      </button>)}
+    </div>}
     <div className="atlas-body">
       <div>
         <div className="atlas-field" aria-label="Regional map">
@@ -72,7 +78,7 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
               </g>
             })}
           </svg>
-          <button className="atlas-node capital" aria-pressed={selected==='home'} onClick={()=>select('home')}><LineArt id="home"/>Home<small>{fmt(g.population-regionalPeople(g))}</small></button>
+          <button className="atlas-node capital" aria-pressed={selected==='home'} onClick={()=>select('home')}><LineArt id="home"/>Home<small>{fmt(g.population-regionalPeople(g)-explorers(g))}</small></button>
           {visible.map(p=>{
             const kind=style[p.id]||'forest',known=explored(p.id);
             const local=g.camps?.[p.id];
@@ -80,7 +86,7 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
               className={'atlas-node '+(known?kind:'fog')+' '+color(p.id)}
               aria-label={known?p.name:routes.find(r=>r.id===p.id)?.name} aria-pressed={selected===p.id}
               onClick={()=>select(p.id)}>
-              {known?<LineArt id={p.id}/>:active?.id===p.id?<LineArt id="compass"/>:<b>?</b>}
+              {known?<LineArt id={p.id}/>:travelling(p.id)?<LineArt id="compass"/>:<b>?</b>}
               {title(p)}
               {local&&<small>{local.people} <LineArt id={local.product} size={12}/></small>}
             </button>
@@ -106,13 +112,14 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
           <h3><LineArt id="compass"/> {route.name}</h3>
           <p>{d.distance} travel stages · survey for {compendium.find(x=>x.id===route.find)?.name}</p>
           <p>Permanent bonus · {jobs.find(j=>j.id===route.role)?.name} +{route.bonus*100}% of base</p>
-          {g.trip?.id===d.id?<><progress value={route.seconds-g.trip.left} max={route.seconds} aria-label="Survey progress"/>
-            <p>Explorers return to the idle workforce. Recall ends this trip without returning the food.</p>
-            <button onClick={()=>onChange(n=>({...n,trip:undefined}))}>Recall explorers</button></>:g.trip?<p>Wait for the current expedition to return.</p>:!open.some(x=>x.id===d.id)?
+          {trip?<><progress value={route.seconds-trip.left} max={route.seconds} aria-label="Survey progress"/>
+            <p>Select another uncharted region to send another party. Recall ends this trip without returning the food.</p>
+            <button onClick={()=>onChange(n=>recallScouts(n,d.id))}>Recall explorers</button></>:!open.some(x=>x.id===d.id)?
             <p>{d.id==='ridge'?'Discover agriculture to cross the ridge.':'Survey the riverbed first.'}</p>:<>
               <label>Explorers · {team}<input type="range" min={2} max={6} value={team} onChange={e=>setTeam(+e.target.value)}/></label>
-              <p>{fmt(g.stock.food)} food in reserve · {fmt(idle)} idle. A larger party travels faster.</p>
+              <p>{fmt(g.stock.food)} food in reserve · {fmt(idle)} idle. A larger party travels faster. Each destination can host one expedition at a time.</p>
               <button disabled={idle<team||g.stock.food<route.food} onClick={()=>onChange(n=>sendScouts(n,d.id,team))}>Send · {route.food} food · {Math.ceil(route.seconds*2/team)}s</button>
+              {g.stock.food<route.food&&<p>Gather {fmt(route.food-g.stock.food)} more food.</p>}
               {idle<team&&<p>Release {team-idle} more from the settlement.</p>}
             </>}
         </>:<>

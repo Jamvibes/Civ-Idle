@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import {
-  jobs,
+  jobs, works, builderSpeed, builderUpgrades, workFraction,
   resources,
   technologies,
   unlocked,
@@ -41,6 +41,7 @@ import {
 type Concept = { id: string; x: number; y: number };
 const defaultPositions: Concept[] = [
   ...industryNodes,
+  { id: 'builder', x: 340, y: 995 },
   { id: 'hideworker', x: 570, y: 1370 },
   { id: 'preparedhides', x: 790, y: 1370 },
   { id: 'animalkeeper', x: 100, y: 1170 },
@@ -242,6 +243,11 @@ export default function ConceptMap({
       kind: 'output',
     })),
   ]);
+  const project=works.find(w=>w.id===game.work);
+  if(project)for(const [k,total] of Object.entries(project.cost)){
+    const left=total-(game.delivered?.[project.id]?.[k]||0);
+    if(left>1e-8)edges.push({from:k,to:'builder',kind:'project',label:number(left)+' still needed'});
+  }
   if (visible.has('heat'))
     edges.push(
       {
@@ -659,7 +665,7 @@ export default function ConceptMap({
                         {locked
                           ? 'Undiscovered'
                           : j
-                            ? `${number(game.workers[n.id] || 0)} ${waitingForFood(game, n.id) ? 'assigned' : 'working'}`
+                            ? `${number(game.workers[n.id] || 0)} ${(n.id==='builder'&&!project)||waitingForFood(game, n.id) ? 'assigned' : 'working'}`
                             : r
                               ? n.id === 'food'
                                 ? `${number(game.stock.food)} / ${number(workerCost(game))}`
@@ -750,6 +756,12 @@ export default function ConceptMap({
                       ? `${number(game.stock[selected])} stored / ${number(capacity(game, selected))} capacity.`
                       : 'Food sustains the village and welcomes new settlers. Assign idle people to the work your village needs.')}
                 </p>
+                {job?.id==='builder'&&<>
+                  <p>{project?project.name+' · '+Math.floor(workFraction(game,project)*100+1e-8)+'% built':'Choose a project in Public works above the map.'}</p>
+                  <p>{builderSpeed(game)} labour/s per builder with supplies and a food surplus.</p>
+                  {technologies.filter(t=>builderUpgrades[t.id]&&game.tech.includes(t.id)).map(t=>
+                    <small key={t.id}>{t.name} +{builderUpgrades[t.id]*100}%<br/></small>)}
+                </>}
                 {job &&
                   (isLocked(job.id) ? (
                     <div className="node-locked-note">
@@ -890,13 +902,15 @@ export default function ConceptMap({
                           </span>
                           <small>
                             {e.label}
-                            {e.kind === 'effect' ? '' : ' · base rate'}
+                            {e.kind === 'effect'||e.kind==='project' ? '' : ' · base rate'}
                           </small>
                         </button>
                       ))
                     ) : (
                       <p>
-                        {job
+                        {job?.id==='builder'
+                          ? group.title==='GOING OUT'?'Labour goes directly to Public works.':'No outstanding material connections.'
+                          :job
                           ? 'No resource inputs. Workers gather directly.'
                           : 'No direct production connections.'}
                       </p>

@@ -81,13 +81,13 @@ Opening goals track lifetime production and practice. Spending supplies leaves p
 
 Tracking or 100 gatherer worker-seconds opens scouting. Each one-time route needs at least two idle residents and provisions. Natural exploration continues. A survey guarantees its find and adds a permanent bonus even if the find was already known. The river unlocks a clay survey. Scouts remain part of the population and cannot be reassigned until they return. Early recall spends the provisions.
 
-Public works shows the average percentage delivered across required materials. Low supply identifies materials that would miss the next second of deliveries. Reserve one non-food input to take its normal delivery before competing jobs. Changing projects clears the reservation and keeps deliveries.
+Early cultivation unlocks the Builder node. Select one public project and staff builders from the map or Public works. Every three labour pays for one combined unit of material. For example, the village granary requires 120 wood, 80 stone and 600 labour. Each builder contributes one labour per second before passive bonuses from stone axes, woodworking, bronze blades, engineering, steam, electricity and AI. Construction requires positive food production. A scarce input limits the whole build. The time estimate assumes the current supply rate continues. Pausing or switching retains progress and leaves builders assigned. Existing saves keep prepaid supplies, but need builders to continue.
 
 Reopening an active save after a minute shows the simulated duration, largest stock changes, new discoveries and construction progress. Paused saves remain paused.
 
 ## World map preview
 
-Choose World beside Settlement map. Tracking or 100 gatherer worker-seconds reveals initial paths. The terrain seed persists independently of hunting rolls. The ten territories have variable richness, distance and connections. Older surveys and trips carry over. Explorers are temporarily assigned in groups of two to six. Travel time scales with party size.
+Choose World beside Settlement map. Tracking or 100 gatherer worker-seconds reveals initial paths. The terrain seed persists independently of hunting rolls. The ten territories have variable richness, distance and connections. Older surveys and trips carry over. Explorers are temporarily assigned in groups of two to six. Travel time scales with party size. Send as many parties as idle people and supplies allow, one per destination. Select a travelling group to see its progress or recall that group only.
 
 With Village traditions and 30 residents, five idle people can establish an outpost in a surveyed territory. Founding spends 100 timber, 60 food and 20 stone per stage. Outpost residents count towards the existing population. Recalling everyone preserves buildings and local inventory. Villages and towns add beds, production bonuses and storage. Discoveries unlock additional minerals and local processing. A processing specialisation combines gathering with processing in one job.
 

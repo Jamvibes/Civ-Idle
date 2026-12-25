@@ -1,8 +1,10 @@
+export type Expedition = {id:string;left:number;team?:number};
 export type Game = {
   worldSeed?:number;
   camps?:Record<string,Camp>;
   surveyed?:string[];
-  trip?:{id:string;left:number;team?:number};
+  trip?:Expedition; // Legacy single expedition
+  trips?:Expedition[];
   priority?:string;
   milestones?:Record<string,number>;
   methods?:Record<string,string>;
@@ -128,6 +130,8 @@ type Job = {
   output: Record<string, number>;
 };
 export const jobs: Job[] = [
+  {id:'builder',name:'Builder',group:'craft',tech:'agriculture',input:{},output:{},
+   description:'Builders use materials as they work on the selected public project. They stay assigned between projects. Shelter builders handle housing separately.'},
   {
     "id": "hideworker",
     "name": "Hide worker",
@@ -542,20 +546,22 @@ export function atlas(g:Game):District[]{
   return land;
 }
 export function worldOpen(g:Game){
-  return !!g.surveyed?.length||!!g.trip||g.tech.includes('tracking')||(g.activity?.gatherer||0)>=100;
+  return !!g.surveyed?.length||expeditions(g).length>0||g.tech.includes('tracking')||(g.activity?.gatherer||0)>=100;
 }
 export function knownLand(g:Game){
   if(!worldOpen(g))return [];
   const available=surveyRoutes(g);
   return atlas(g).filter(d=>g.surveyed?.includes(d.id)||available.some(r=>r.id===d.id)||d.parent==='home'||
-    g.surveyed?.includes(d.parent)||g.trip?.id===d.id);
+    g.surveyed?.includes(d.parent)||expeditions(g).some(t=>t.id===d.id));
 }
 export function specialties(g:Game,d:District){
   const base=d.goods.filter(k=>!deposits[k]||g.tech.includes(deposits[k]));
   return base.concat(Object.keys(crafts).filter(k=>base.includes(crafts[k].raw)&&g.tech.includes(crafts[k].tech)));
 }
 export const regionalPeople=(g:Game)=>g.camps?Object.values(g.camps).reduce((n,c)=>n+c.people,0):0;
-export const explorers=(g:Game)=>g.trip?(g.trip.team??2):0;
+export const expeditions=(g:Game)=>g.trips??(g.trip?[g.trip]:[]);
+export const returnTime=(t:Expedition)=>Math.ceil(t.left*2/(t.team??2));
+export const explorers=(g:Game)=>expeditions(g).reduce((n,t)=>n+(t.team??2),0);
 export const beds=[6,16,48];
 export const stores=[120,600,3000];
 export const roadNames=['Footpath','Cart track','Paved road','Canal','Railway'];
@@ -685,7 +691,7 @@ export const routes = [
   {id:'coast',name:'Explore the estuary',find:'rice',seconds:140,food:48,role:'farmer',bonus:.25},
   {id:'peaks',name:'Survey the summit',find:'spring',seconds:180,food:65,role:'miner',bonus:.25},
 ];
-export function surveyRoutes(g:Game){
+function unlockedRoutes(g:Game){
   if(!g.tech.includes('tracking')&&(g.activity?.gatherer||0)<100)return [];
   const land=atlas(g);
   return routes.filter((r,i)=>!g.surveyed?.includes(r.id)&&
@@ -694,27 +700,42 @@ export function surveyRoutes(g:Game){
     (r.id!=='ridge'||g.tech.includes('agriculture')));
 }
 export const idlePeople=(g:Game)=>g.population-explorers(g)-regionalPeople(g)-Object.values(g.workers).reduce((a,b)=>a+b,0);
+export function surveyRoutes(g:Game){
+  return unlockedRoutes(g).filter(r=>!expeditions(g).some(t=>t.id===r.id));
+}
 export function sendScouts(g:Game,id:string,team=2):Game{
   const route=surveyRoutes(g).find(r=>r.id===id);
-  if(!route||g.trip||!Number.isInteger(team)||team<2||team>6||idlePeople(g)<team||g.stock.food<route.food)return g;
-  return {...g,stock:{...g.stock,food:g.stock.food-route.food},trip:{id,left:route.seconds,team}};
+  if(!route||!Number.isInteger(team)||team<2||team>6||idlePeople(g)<team||g.stock.food<route.food)return g;
+  return {...g,stock:{...g.stock,food:g.stock.food-route.food},trip:undefined,
+    trips:[...expeditions(g),{id,left:route.seconds,team}]};
+}
+export function recallScouts(g:Game,id:string):Game{
+  return {...g,trip:undefined,trips:expeditions(g).filter(t=>t.id!==id)};
 }
 function surveyStep(g:Game,dt:number){
-  if(!g.trip)return;
-  g.trip.left-=dt*explorers(g)/2;
-  if(g.trip.left>1e-8)return;
-  const route=routes.find(r=>r.id===g.trip!.id)!;
-  g.discoveries??=[];
-  if(!g.discoveries.includes(route.find))g.discoveries.push(route.find);
-  (g.surveyed??=[]).push(route.id);
+  if(!g.trip&&!g.trips?.length)return;
+  g.trips=expeditions(g).filter(t=>{
+    t.left-=dt*(t.team??2)/2;
+    if(t.left>1e-8)return true;
+    const route=routes.find(r=>r.id===t.id)!;
+    g.discoveries??=[];
+    if(!g.discoveries.includes(route.find))g.discoveries.push(route.find);
+    (g.surveyed??=[]).push(route.id);
+    return false;
+  });
   delete g.trip;
 }
 function validSurvey(g:Game){
   if(g.surveyed!==undefined&&(!Array.isArray(g.surveyed)||new Set(g.surveyed).size!==g.surveyed.length||
     !g.surveyed.every(id=>routes.some(r=>r.id===id))))return false;
-  if(g.trip===undefined)return true;
-  return !!g.trip&&Number.isInteger(explorers(g))&&explorers(g)>=2&&explorers(g)<=6&&Number.isFinite(g.trip.left)&&g.trip.left>0&&
-    surveyRoutes(g).some(r=>r.id===g.trip!.id&&g.trip!.left<=r.seconds);
+  if(g.trips!==undefined&&(!Array.isArray(g.trips)||g.trip!==undefined||g.trips.length>routes.length))return false;
+  if(g.trip!==undefined&&!g.trip)return false;
+  const trips=expeditions(g);
+  if(!trips.length)return true;
+  const eligible=unlockedRoutes(g);
+  return trips.every(t=>t&&Number.isInteger(t.team===undefined?2:t.team)&&(t.team??2)>=2&&(t.team??2)<=6&&
+    Number.isFinite(t.left)&&t.left>0&&eligible.some(r=>r.id===t.id&&t.left<=r.seconds))&&
+    new Set(trips.map(t=>t.id)).size===trips.length;
 }
 
 export function farmingReady(g: Game) {
@@ -1597,79 +1618,76 @@ export function chooseWork(g:Game,id:string) {
   if(id && !availableWorks(g).some(w=>w.id===id))return g;
   return {...g,work:id,priority:undefined};
 }
-export function prioritize(g:Game,key:string):Game{
-  const work=works.find(w=>w.id===g.work);
-  if(!key)return {...g,priority:undefined};
-  if(!work||key==='food'||!Object.hasOwn(work.cost,key))return g;
-  return {...g,priority:key};
-}
+export const builderUpgrades:Record<string,number>={
+  stoneaxes:.25, woodworking:.25, bronzeBlades:.5, engineering:1, steam:2, electricity:3, ai:5
+};
+export const builderSpeed=(g:Game)=>g.tech.reduce((n,id)=>n+(builderUpgrades[id]||0),1);
+export const labourCost=(w:Work)=>3*Object.values(w.cost).reduce((a,b)=>a+b,0);
 
-// Reserve up to one normal delivery before other consumers can take it.
-// Stock and fresh production share the same per-tick allowance.
-function reserveForWork(g:Game,dt:number){
-  const key=g.priority;
-  const work=key&&works.find(w=>w.id===g.work);
-  if(!key||!work)return;
-  const total=work.cost[key];
-  const paid=((g.delivered??={})[work.id]??={});
-  let allowance=Math.min(total-(paid[key]||0),total*dt/180);
-  const take=()=>{
-    const amount=Math.min(g.stock[key],allowance);
-    g.stock[key]-=amount;
-    allowance-=amount;
-    paid[key]=Math.min(total,(paid[key]||0)+amount);
-  };
-  take();
-  return (k:string)=>{if(k===key&&allowance>0)take()};
+// The least supplied fraction records completed labour. Old saves may have
+// prepaid some inputs beyond this point. Credit them before taking more.
+export function workFraction(g:Game,w:Work){
+  const paid=g.delivered?.[w.id];
+  return Math.min(...Object.entries(w.cost).map(([k,c])=>(paid?.[k]||0)/c));
 }
-export function workStatus(g:Game){
-  const w=works.find(w=>w.id===g.work);
-  if(!w)return;
-  const n=structuredClone(g);
-  n.paused=false;
-  step(n,1);
-  const short:string[]=[];
-  let fraction=0;
-  const costs=Object.entries(w.cost);
-  for(const [k,total] of costs){
-    const now=g.delivered?.[w.id]?.[k]||0;
-    const next=n.delivered?.[w.id]?.[k]||0;
-    fraction+=now/total;
-    if(next-now+1e-7<Math.min(total-now,total/180))short.push(k);
-  }
-  return {percent:Math.floor(100*fraction/costs.length+1e-7),short};
-}
-
-// Deliver each material independently over at least three minutes.
-// Switching projects preserves all prior deliveries.
-function deliver(g:Game,dt:number) {
+function deliver(g:Game,dt:number,fed:boolean,blocked?:string[]) {
   if(!g.work)return;
   const work=works.find(w=>w.id===g.work);
   if(!work)return;
-  g.delivered??={};
-  const paid=g.delivered[work.id]??={};
-  let complete=true;
-  for(const [k,total] of Object.entries(work.cost)){
-    const prior=paid[k]||0;
-    const amount=k===g.priority?0:Math.min(g.stock[k],total-prior,total*dt/180);
-    g.stock[k]-=amount;
-    paid[k]=Math.min(total,prior+amount);
-    if(paid[k]<total-1e-7)complete=false;
+  const current=workFraction(g,work), total=labourCost(work);
+  const builders=g.workers.builder||0;
+  const speed=builderSpeed(g)*builders;
+  const target=Math.min(1,current+(fed?speed*dt/total:0));
+  const paid=((g.delivered??={})[work.id]??={});
+  const costs=Object.entries(work.cost);
+  const short:string[]=[];
+  let next=target;
+  for(const [k,c] of costs){
+    const limit=((paid[k]||0)+g.stock[k])/c;
+    if(limit+1e-10<target)short.push(k);
+    next=Math.min(next,limit);
   }
-  if(complete){
+  if(next-current<1e-12)next=current;
+  if(next>1-1e-10)next=1;
+  if(builders&&current<1&&(!fed||short.length))blocked?.push('builder');
+  const used:Record<string,number>={};
+  if(next>current){
+    for(const [k,c] of costs){
+      const prior=paid[k]||0;
+      paid[k]=Math.max(prior,next*c);
+      used[k]=(paid[k]-prior)/dt;
+      g.stock[k]=Math.max(0,g.stock[k]-(paid[k]-prior));
+    }
+    g.activity??={};
+    g.activity.builder=(g.activity.builder||0)+(next-current)*total/builderSpeed(g);
+  }
+  const rate=(next-current)*total/dt;
+  const remaining=(1-current)*total;
+  const status={short,total,builders,speed,rate,fed,used,
+    percent:Math.floor(100*current+1e-8),
+    efficiency:speed?Math.round(100*rate/Math.min(speed,remaining/dt||speed)):0,
+    eta:remaining===0?0:rate>0?Math.ceil(remaining/rate-1e-8):null};
+  if(next===1){
     if(work.id==='outpost'||work.id==='ark'){
       let free=idlePeople(g);
       if(free<100&&g.fallback&&g.loan){
         const release=Math.min(100-free,g.loan,g.workers[g.fallback]||0);
         if(release){g.workers[g.fallback]-=release;g.loan-=release;free+=release}
       }
-      if(free<100||g.population<105)return;
+      if(free<100||g.population<105)return status;
       g.population-=100;
     }
     (g.completed??=[]).push(work.id);
     g.work='';
     delete g.priority;
   }
+  return status;
+}
+export function workStatus(g:Game){
+  if(!g.work)return;
+  const n=structuredClone(g);
+  n.paused=false;
+  return step(n,1);
 }
 export const methods:{id:string;role:string;name:string;requires:string;input:Record<string,number>;extra:number}[]=[
   {id:'steamPlough',role:'farmer',name:'Steam ploughs',requires:'steam',input:{coal:.03},extra:12},
@@ -2385,7 +2403,7 @@ function step(
   blocked?: string[],
   outputLog?: Record<string,number>,
 ) {
-  const reserve=reserveForWork(g,dt);
+
   const animals = herdActivity(g, dt);
   if (g.tech.includes('animalkeeping')) {
     g.herd ??= {
@@ -2407,6 +2425,7 @@ function step(
 
   for (const j of jobs) {
     if (
+      j.id === 'builder' ||
       j.id === 'hearthkeeper' ||
       j.id === 'animalkeeper'
     )
@@ -2478,13 +2497,11 @@ function step(
         continue;
       }
       g.stock[k] = Math.min(capacity(g, k), (g.stock[k] || 0) + output);
-      reserve?.(k);
       if (g.produced) g.produced[k] = (g.produced[k] || 0) + output;
     }
   }
   if(g.camps){
     tradeStep(g,dt);
-    if(g.priority)reserve?.(g.priority);
   }
   const supplied=g.camps?Object.values(g.camps).reduce((n,c)=>n+(c.product==='food'?0:c.people),0):0;
   g.stock.food = Math.max(0, g.stock.food - (g.population-supplied) * 0.15 * dt);
@@ -2530,10 +2547,8 @@ function step(
     g.stock.energy=Math.min(capacity(g,'energy'),g.stock.energy+.6*dt);
     if(g.produced)g.produced.energy=(g.produced.energy||0)+.6*dt;
   }
-  reserve?.('energy');
   exchange(g,dt);
-  if(g.trade)reserve?.(g.trade.to);
-  deliver(g,dt);
+  const construction=deliver(g,dt,foodReady,blocked);
   g.activity??={};
   if(knows(g,'preservation')&&g.stock.food>=250)g.activity.surplusTime=(g.activity.surplusTime||0)+dt;
   if(knows(g,'electricity')&&g.stock.energy>=500)g.activity.powerTime=(g.activity.powerTime||0)+dt;
@@ -2544,8 +2559,10 @@ function step(
   discover(g);
   if(knows(g,'mars'))g.mars??=newColony();
   if(knows(g,'stars'))g.stars??=newColony();
+  return construction;
 }
 export function advance(g: Game, seconds: number) {
+  if(g.priority!==undefined)g={...g,priority:undefined};
   if(g.worldSeed===undefined)g={...g,worldSeed:(g.randomSeed??g.savedAt)>>>0};
   // Old workers return to the free pool. Preserve buildings, village
   // knowledge and the extra space provided by previously woven baskets.
@@ -2694,6 +2711,10 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
           'food',
           'Some workers need positive food production—assign hunters or gatherers.',
         );
+      continue;
+    }
+    if(job.id==='builder'){
+      add('builder','Public works need more materials. Check the project supplies.');
       continue;
     }
     if (job.id === 'potter') {

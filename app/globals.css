@@ -1770,3 +1770,13 @@ progress::-webkit-progress-value {background-color:#83c8b3}
  .world-link {font-size:12px;padding:7px 10px}
  .atlas .atlas-node>.line-art {width:4cqw;height:4cqw}
 }
+
+.builder-crew {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.builder-crew button {min-width:40px;min-height:40px}
+.builder-crew span {color:#bad0df}
+.public-works .build-rate {color:#9ee1cf}
+.parties {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:8px;padding:10px}
+.atlas .parties .atlas-trip {display:grid;grid-template-columns:auto 1fr;gap:4px 9px;align-items:center;text-align:left;border-radius:8px;white-space:normal}
+.atlas-trip .line-art {grid-row:span 2}
+.atlas .atlas-trip[aria-pressed=true] {border-color:#e2c48b;background:#20384d}
+.world-link {flex-wrap:wrap}

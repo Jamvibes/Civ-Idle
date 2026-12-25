@@ -1,6 +1,7 @@
 // 32-unit silhouettes. Two illuminated junctions anchor each drawing.
 type Drawing = [string,number,number,number,number];
 export const drawings:Record<string,Drawing>={
+  builder:['M3 28H29M6 28V16L16 9L26 16V28M6 20H26M12 28V20M20 28V20M2 16L16 6L30 16M18 5L23 2L30 8L26 11L21 7L12 17',6,20,26,20],
   emblem:['M3 24L11 11L16 17L22 7L30 24H3M11 11L12 20L16 17L21 24L22 7M6 28H26M7 4V9M4.5 6.5H9.5',11,11,22,7],
   population:['M12 11a4 4 0 1 0 8 0a4 4 0 1 0-8 0M8 28L9 21L16 17L23 21L24 28ZM5 17a3 3 0 1 0 0-6a3 3 0 0 0 0 6M27 17a3 3 0 1 0 0-6a3 3 0 0 0 0 6M7 20L2 22V27H5M25 20L30 22V27H27',16,17,9,21],
   hunter:['M5 5Q30 3 27 27L5 5ZM4 28L28 4M20 5L28 4L27 12M4 23L9 23L9 28',5,5,27,27],

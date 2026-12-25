@@ -760,18 +760,19 @@ test('legacy saves load with empty industrial stock and no early automation',()=
 test('projects bank partial deliveries, resume after a save, and cannot be repeated',()=>{
  let g=stable()
  g.tech=['agriculture','smelting']
+ g.workers={hunter:1,builder:4}
  Object.assign(g.stock,{wood:120,stone:400,copper:30,clay:120})
- g=advance(chooseWork(g,'granary'),90)
+ g=advance(chooseWork(g,'granary'),75)
  assert.ok(Math.abs(g.stock.wood-60)<1e-6)
- g=advance(chooseWork(g,'kiln'),90)
+ g=advance(chooseWork(g,'kiln'),150)
  assert.ok(Math.abs(g.stock.wood-60)<1e-6)
  g=JSON.parse(JSON.stringify(g))
  assert.ok(validSave(g))
- g=advance(chooseWork(g,'granary'),91)
+ g=advance(chooseWork(g,'granary'),76)
  assert.equal(capacity(g,'food'),1300)
  assert.equal(chooseWork(g,'granary'),g)
  assert.ok(g.stock.wood<1e-6)
- g=advance(chooseWork(g,'kiln'),91)
+ g=advance(chooseWork(g,'kiln'),151)
  assert.deepEqual(g.completed,['granary','kiln'])
  assert.ok(validSave(g))
 })
@@ -806,7 +807,7 @@ test('record keeping requires 25 people, tablets and a hall, then staffing is op
 })
 test('public works run offline exactly as live and pause with the village',()=>{
  const g=stable();g.tech=['agriculture'];g.work='granary'
- g.stock.stone=80;g.stock.wood=120
+ g.workers={hunter:1,builder:4};g.stock.stone=80;g.stock.wood=120
  const p={...g,paused:true}
  assert.deepEqual(advance(p,999),p)
  let live=g
@@ -927,7 +928,7 @@ test('cargo support spends Earth cargo and cannot earn independence',()=>{
  assert.ok(!validSave({...n,mars:{...n.mars,food:-1}}))
 })
 
-import {surveyRoutes,sendScouts,idlePeople,prioritize,workStatus} from '../lib/game.ts'
+import {surveyRoutes,sendScouts,idlePeople,recallScouts,workStatus,workFraction,labourCost,works,builderSpeed} from '../lib/game.ts'
 
 test('surveying needs experience, two idle residents and provisions',()=>{
  const g=stable();g.stock.food=50
@@ -942,7 +943,7 @@ test('surveying needs experience, two idle residents and provisions',()=>{
  assert.equal(idlePeople(n),0)
  assert.equal(assign(n,'hunter',1),n)
  assert.equal(sendScouts(n,'grass'),n)
- assert.equal(advance({...n,paused:true},60).trip.left,45)
+ assert.equal(advance({...n,paused:true},60).trips[0].left,45)
  assert.ok(validSave(n))
  assert.ok(!validSave({...n,workers:{hunter:4}}))
  assert.ok(!validSave({...n,trip:{id:'bend',left:-1}}))
@@ -971,29 +972,68 @@ test('staffing orders cannot borrow travelling workers or double count a find',(
  assert.equal(back.discoveries.filter(k=>k==='river').length,1)
  assert.ok(validSave(back))
 })
-test('a reservation diverts timber before burning, with a single delivery limit',()=>{
- const g=stable();g.tech=['fire','agriculture'];g.stock.wood=.5;g.stock.stone=100
- g.workers={hunter:2,hearthkeeper:1,woodcutter:1};g.work='granary'
+test('builders scale labour and materials together, including passive improvements',()=>{
+ const g=stable();g.tech=['agriculture'];g.stock.wood=200;g.stock.stone=100;g.work='granary'
+ g.workers={hunter:1}
+ assert.equal(workStatus(g).eta,null)
+ assert.equal(advance(g,50).stock.wood,200)
+ g.workers.builder=1
+ assert.equal(workStatus(g).eta,600)
+ g.workers.builder=4
+ assert.equal(workStatus(g).eta,150)
+ const half=advance(g,75)
+ assert.equal(workStatus(half).percent,50)
+ assert.ok(Math.abs(half.stock.wood-140)<1e-7)
+ assert.ok(Math.abs(half.stock.stone-60)<1e-7)
+ g.tech.push('stoneaxes','woodworking','bronzeBlades')
+ assert.equal(builderSpeed(g),2)
+ const n=advance(g,75)
+ assert.deepEqual(n.completed,['granary'])
+ assert.ok(Math.abs(n.stock.wood-80)<1e-7)
+ assert.ok(validSave(n))
+})
+test('scarcity limits all inputs, legacy prepaid goods stay credited, preview is read only',()=>{
+ const g=stable();g.tech=['agriculture'];g.work='granary';g.workers={hunter:1,builder:2}
+ g.stock.wood=.2;g.stock.stone=80
  const copy=structuredClone(g)
+ assert.equal(workStatus(g).efficiency,50)
  assert.deepEqual(workStatus(g).short,['wood'])
  assert.deepEqual(g,copy)
- const p=prioritize(g,'wood')
- assert.deepEqual(workStatus(p).short,[])
- const n=advance(p,1)
- assert.equal(n.delivered.granary.wood,120/180)
- assert.equal(advance(g,1).delivered.granary.wood,.5)
- assert.ok(validSave(n))
- assert.ok(!validSave({...n,priority:'coal'}))
- assert.equal(chooseWork(n,'').priority,undefined)
- assert.equal(prioritize(n,'food'),n)
+ const n=advance(g,10)
+ assert.equal(workStatus(n).eta,null)
+ assert.ok(Math.abs(n.stock.stone-(80-80/600))<1e-7)
+ g.delivered={granary:{wood:120,stone:40}};g.priority='wood'
+ assert.ok(validSave(g))
+ const done=advance(g,150)
+ assert.equal(done.priority,undefined)
+ assert.equal(done.stock.wood,.2)
+ assert.deepEqual(done.completed,['granary'])
 })
-test('priority completes offline and clears without charging twice',()=>{
- const g=stable();g.tech=['agriculture'];g.stock.wood=200;g.stock.stone=100;g.work='granary'
- const n=advance(prioritize(g,'wood'),180)
- assert.equal(n.priority,undefined)
- assert.ok(n.completed.includes('granary'))
- assert.ok(Math.abs(n.stock.wood-80)<1e-8)
+test('concurrent parties pay independently, return in any order and survive reloading',()=>{
+ const g=stable();g.tech=['tracking'];g.stock.food=60;g.population=8
+ const a=sendScouts(g,'bend',2)
+ const n=sendScouts(a,'grass',4)
+ assert.equal(n.stock.food,33)
+ assert.equal(idlePeople(n),2)
+ assert.equal(explorers(n),6)
+ assert.equal(sendScouts(n,'grass'),n)
+ assert.equal(sendScouts({...a,stock:{...a.stock,food:14}},'grass').trips.length,1)
  assert.ok(validSave(n))
+ assert.ok(!validSave({...n,trips:[n.trips[0],n.trips[0]]}))
+ assert.ok(!validSave({...n,population:5}))
+ const back=advance(JSON.parse(JSON.stringify(n)),30)
+ assert.deepEqual(back.surveyed,['grass'])
+ assert.equal(explorers(back),2)
+ assert.deepEqual(advance(back,15),advance(n,45))
+ const recalled=recallScouts(n,'bend')
+ assert.equal(recalled.stock.food,33)
+ assert.equal(idlePeople(recalled),4)
+ assert.deepEqual(advance(recalled,45).surveyed,['grass'])
+ const old={...g,trip:{id:'bend',left:30}}
+ assert.ok(validSave(old))
+ const both=sendScouts(old,'grass',4)
+ assert.deepEqual(advance(both,30).surveyed,['bend','grass'])
+ assert.ok(validSave(advance(both,30)))
 })
 
 import {currentTask,nextGoal} from '../lib/game.ts'
@@ -1040,10 +1080,10 @@ test('larger exploration parties take less time and cannot be reassigned',()=>{
  assert.equal(explorers(n),6)
  assert.equal(idlePeople(n),34)
  assert.equal(assign(n,'hunter',35),n)
- assert.ok(advance(n,14).trip)
- assert.ok(!advance(n,15).trip)
+ assert.ok(advance(n,14).trips.length)
+ assert.ok(!advance(n,15).trips.length)
  assert.equal(sendScouts(g,'bend',7),g)
- assert.ok(!validSave({...n,trip:{...n.trip,team:-2}}))
+ assert.ok(!validSave({...n,trips:[{...n.trips[0],team:-2}]}))
 })
 test('outposts spend once, share the population and can return residents',()=>{
  const g=region()

@@ -40,7 +40,7 @@ import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  currentTask, idlePeople, explorers, regionalPeople, surveyRoutes, routes, workStatus, prioritize,
+  currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, routes, workStatus, builderSpeed, builderUpgrades, labourCost, workFraction,
   developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
@@ -84,7 +84,7 @@ function awayReport(before:Game,after:Game){
   if(finds.length)notes.push('Found '+finds.join(', '));
   const completed=(after.completed||[]).slice(before.completed?.length||0);
   for(const id of completed)notes.push('Completed '+works.find(w=>w.id===id)?.name);
-  if(before.trip&&!after.trip)notes.push('Scouts returned · '+routes.find(r=>r.id===before.trip?.id)?.name);
+  for(const t of expeditions(before))if(after.surveyed?.includes(t.id))notes.push('Scouts returned · '+routes.find(r=>r.id===t.id)?.name);
   if(after.work){
     const status=workStatus(after);
     if(status)notes.push(works.find(w=>w.id===after.work)?.name+' · '+status.percent+'% delivered');
@@ -219,15 +219,13 @@ export default function Home() {
     }
     previousFinds.current = found;
   }, [game.discoveries, ready]);
-  const lastTrip=useRef<string|undefined>(undefined);
+  const lastTrips=useRef<string[]>([]);
   useEffect(()=>{
-    const id=lastTrip.current;
-    if(id&&!game.trip&&game.surveyed?.includes(id)){
-      const r=routes.find(route=>route.id===id)!;
-      setNotice('Survey complete · '+r.name+'. '+jobs.find(j=>j.id===r.role)?.name+' base output increased by '+r.bonus*100+'%.');
-    }
-    lastTrip.current=game.trip?.id;
-  },[game.trip,game.surveyed]);
+    const returned=routes.filter(r=>lastTrips.current.includes(r.id)&&game.surveyed?.includes(r.id));
+    if(returned.length)setNotice('Survey complete · '+returned.map(r=>
+      r.name+' · '+jobs.find(j=>j.id===r.role)?.name+' +'+r.bonus*100+'% of base').join(' / '));
+    lastTrips.current=expeditions(game).map(t=>t.id);
+  },[game.trip,game.trips,game.surveyed]);
   const gameRef = useRef(game);
   gameRef.current = game;
   useEffect(() => {
@@ -274,7 +272,8 @@ export default function Home() {
   }, []);
   const idle=idlePeople(game);
   const options=surveyRoutes(game);
-  const currentRoute=routes.find(r=>r.id===game.trip?.id);
+  const trips=expeditions(game);
+  const builders=game.workers.builder||0;
   const progress=workStatus(game);
   const task=currentTask(game);
   const { rates, blocked } = ratePreview(game);
@@ -545,7 +544,7 @@ export default function Home() {
             </div>
             <div className="work-count">
               <strong>{fmt(game.population - idle)}</strong>
-              <span>{game.trip||regionalPeople(game)?'assigned incl. expeditions and outposts':'assigned'}</span>
+              <span>{trips.length||regionalPeople(game)?'assigned incl. expeditions and outposts':'assigned'}</span>
             </div>
             <div className="work-count idle">
               <strong>{fmt(idle)}</strong>
@@ -575,8 +574,8 @@ export default function Home() {
             <strong>While you were away · {report.time} simulated</strong>
             {report.notes.length?report.notes.map((line,i)=><p key={i}>{line}</p>):<p>No major changes. Check storage and worker assignments.</p>}
           </section>}
-          {tab!=='world'&&(options.length>0||game.trip||!!game.surveyed?.length)&&<button className="world-link" onClick={()=>setTab('world')}>
-            <span><LineArt id="compass" size={19}/> World · {game.trip?currentRoute?.name+' · '+duration(Math.ceil(game.trip.left*2/explorers(game)))+' left':options.length?options.length+' routes to explore':(game.surveyed?.length||0)+' territories surveyed'}</span>
+          {tab!=='world'&&(options.length>0||trips.length>0||!!game.surveyed?.length)&&<button className="world-link" onClick={()=>setTab('world')}>
+            <span><LineArt id="compass" size={19}/> World · {trips.length?trips.length+' expedition'+(trips.length===1?'':'s')+' · next return in '+duration(Math.min(...trips.map(returnTime))):options.length?options.length+' routes to explore':(game.surveyed?.length||0)+' territories surveyed'}</span>
             <span>{regionalPeople(game)?regionalPeople(game)+' regional residents · ':''}Open map →</span>
           </button>}
           {(['mars','stars'] as const).map(world=>{
@@ -611,7 +610,7 @@ export default function Home() {
           })}
           {game.tech.includes('agriculture') && (
             <details className="public-works">
-              <summary><LineArt id="shelterbuilder" size={20}/> Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'}{progress?' · '+progress.percent+'% delivered':''} · {availableWorks(game).length} available
+              <summary><LineArt id="builder" size={20}/> Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'}{progress?' · '+progress.percent+'% built · '+(progress.percent===100?'Awaiting departure':!builders?'Assign builders':!progress.fed?'Need food surplus':progress.eta===null?'Waiting for supplies':'~'+duration(progress.eta)+' left'):''} · {availableWorks(game).length} available
                 {!!progress?.short.length&&<span className="slow-work"> · Low supply of {progress.short.map(k=>resources[k].name).join(', ')}</span>}
               </summary>
               {game.tech.includes('stewards') && (
@@ -651,30 +650,35 @@ export default function Home() {
                 <button type="submit">Set trade route</button>
                 {game.trade&&<button type="button" onClick={()=>act(g=>({...g,trade:undefined}))}>Stop trading</button>}
               </form>}
-              <p>One project at a time. Materials flow in over at least three minutes. Switching projects keeps deliveries.</p>
+              <div className="builder-crew">
+                <strong>Builders · {fmt(builders)}</strong>
+                <button aria-label="Release one builder" disabled={!builders} onClick={()=>act(g=>assign(g,'builder',-1))}>−</button>
+                <button aria-label="Assign one builder" disabled={!idle} onClick={()=>act(g=>assign(g,'builder',1))}>+</button>
+                <button disabled={!builders} onClick={()=>act(g=>assign(g,'builder',-(g.workers.builder||0)))}>Release all</button>
+                <span>{fmt(idle)} idle · {builderSpeed(game)} labour/s per builder</span>
+              </div>
+              <p>Builders stay assigned when work stops. Switching projects saves progress. Construction uses materials together and needs positive food production.</p>
               {availableWorks(game).sort((a,b)=>Number(b.id===game.work)-Number(a.id===game.work)).map(w=>(
                 <section key={w.id}>
                   <LineArt id={w.id} size={32}/> <button onClick={()=>act(g=>chooseWork(g,g.work===w.id?'':w.id))}>
                     {game.work===w.id?'Pause':game.delivered?.[w.id]?'Resume':'Start'} · {w.name}
                   </button>
                   <p>{w.effect}</p>
-                  {game.work===w.id&&<>
-                    <label>Reserve for construction{' '}
-                      <select value={game.priority||''} onChange={e=>{
-                        const key=e.currentTarget.value;
-                        act(g=>prioritize(g,key));
-                      }}>
-                        <option value="">Use surplus only</option>
-                        {Object.keys(w.cost).filter(k=>k!=='food').map(k=><option key={k} value={k}>{resources[k].name}</option>)}
-                      </select>
-                    </label>
-                    <p>Choose one material to deliver before other jobs use it. Workshops may slow down. Switching projects clears the reservation.</p>
-                  </>}
+                  <div><progress aria-label="Labour" value={workFraction(game,w)} max={1}/> Labour {fmt(workFraction(game,w)*labourCost(w))} / {fmt(labourCost(w))}</div>
+                  {game.work===w.id&&progress&&<p className="build-rate">
+                    {game.paused?'When resumed · ':''}
+                    {progress.percent===100?'Fully supplied. Waiting for settlers.':
+                     !builders?'Assign builders above or on the settlement map.':
+                     !progress.fed?'Increase food production to put builders to work.':
+                     fmt(progress.rate)+' labour/s · '+progress.efficiency+'% efficiency · '+
+                     (progress.eta===null?'Waiting for supplies':'~'+duration(progress.eta)+' left at this rate')}
+                  </p>}
                   {['outpost','ark'].includes(w.id)&&<p>Departure needs 100 idle residents and at least 105 people on Earth. Assigned workers stay home. {fmt(idle)} available.</p>}
                   {Object.entries(w.cost).map(([k,amount])=>{
                     const paid=game.delivered?.[w.id]?.[k]||0;
                     return <div key={k}><progress value={paid} max={amount} aria-label={resources[k].name}/> {resources[k].name} {fmt(paid)} / {fmt(amount)}
-                      {w.id===game.work&&progress?.short.includes(k)&&<small className="slow-work"> · Below {Number((amount/180).toFixed(3))}/s{jobs.some(j=>j.output[k])?' · Check '+jobs.find(j=>j.output[k])?.name:''}</small>}
+                      {w.id===game.work&&progress&&paid<amount&&<small> · {Number((progress.used[k]||0).toFixed(3))}/s</small>}
+                      {w.id===game.work&&progress?.short.includes(k)&&<small className="slow-work"> · Short supply{jobs.some(j=>j.output[k])?' · Check '+jobs.find(j=>j.output[k])?.name:''}</small>}
                     </div>
                   })}
                 </section>
@@ -804,7 +808,7 @@ export default function Home() {
                           {t.name}
                           {done && ' ✓'}
                         </h3>
-                        <p>{t.description}</p>
+                        <p>{t.description}{builderUpgrades[t.id]?' Builders gain '+builderUpgrades[t.id]*100+'% of base speed.':''}</p>
                         <small>
                           {[
                             ...t.requires.map(id=>technologies.find(x=>x.id===id)?.name),
