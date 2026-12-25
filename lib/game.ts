@@ -1,4 +1,7 @@
 export type Game = {
+  methods?:Record<string,string>;
+  mars?:Colony;
+  stars?:Colony;
   orders?:Record<string,Order>;
   resting?:Record<string,boolean>;
   fallback?:string;
@@ -488,11 +491,19 @@ function explore(g: Game, job: string, amount: number) {
   if (job !== 'gatherer' && job !== 'hunter') return;
   g.exploration ??= { gatherer: 0, hunter: 0 };
   g.discoveries ??= [];
-  g.exploration[job] += amount;
+  // Limit random draws for large populations and account for excess branch gathering in bulk.
+  if(amount>32&&job==='gatherer'){
+    const wood=(amount-32)*.06;
+    g.produced??={...g.stock};
+    g.produced.wood=(g.produced.wood||0)+wood;
+    g.stock.wood=Math.min(capacity(g,'wood'),g.stock.wood+wood);
+  }
+  g.exploration[job] += Math.min(amount,32);
   const random = () => {
     g.randomSeed = ((g.randomSeed ?? 123456789) * 1664525 + 1013904223) >>> 0;
     return g.randomSeed / 4294967296;
   };
+  g.exploration[job]=Math.min(64,g.exploration[job]);
   while (g.exploration[job] >= 1) {
     g.exploration[job] -= 1;
     if (job === 'gatherer' && random() < 0.06) {
@@ -1192,7 +1203,7 @@ const chapters: Chapter[] = [
       {id:'deepMining',name:'Deep mining',requires:['prospecting'],activity:{minerTeam:120},milestones:{},description:'Three miners working together for two minutes open deeper seams. Ore yield doubles.'},
       {id:'rotation',name:'Crop rotation',requires:['selection'],activity:{farmerTeam:180},milestones:{},description:'Three farmers tending neighbouring fields improve harvests by 50% of base.'},
       {id:'city',name:'City charter',requires:['stewards','bronzeBlades'],project:'square',minPeople:40,milestones:{},
-       description:'Your first city has a civic square, public records and a permanent workforce. Housing rises by 25.'},
+       description:'Your first city has a civic square, public records and a permanent workforce. The civic square supports 200 people.'},
     ],
   },
   {
@@ -1262,9 +1273,23 @@ const chapters: Chapter[] = [
       {id:'electronics',name:'Electronics',requires:['electricity'],milestones:{energy:1200,learning:1000},description:'Technicians use copper, machine parts and electricity to make circuits.'},
       {id:'computing',name:'Computing',requires:['electronics'],milestones:{circuits:120},description:'Programmers use circuits and energy. Staffing targets can now depend on a minimum reserve of an input.'},
       {id:'ai',name:'Machine learning',requires:['computing'],project:'network',milestones:{compute:500},description:'Enable autonomous supply planning to staff missing input industries for active projects.'},
-      {id:'modern',name:'A connected civilisation',requires:['ai'],project:'observatory',milestones:{compute:1200},description:'Your research network links cities and tracks the night sky. The modern campaign is complete. Continue optimising your industries.'},
+      {id:'modern',name:'A connected civilisation',requires:['ai'],project:'observatory',milestones:{compute:1200},description:'Your research network links cities and tracks the night sky. Begin preparing the first crewed mission.'},
     ],
   },
+  {name:'Spaceflight',title:'Above the atmosphere.',industries:[
+    {material:'fuel',label:'Propellant',symbol:'◬',color:'#98cedd',role:'chemist',name:'Fuel engineer',tech:'rocketry',input:{energy:.6},rate:.24,x:2360,y:560},
+    {material:'cargo',label:'Orbital cargo',symbol:'◇',color:'#cec6ad',role:'pilot',name:'Flight crew',tech:'orbit',input:{fuel:.12,freight:.15,parts:.04},rate:.08,x:2360,y:760},
+  ],ideas:[
+    {id:'rocketry',name:'Rocketry',requires:['modern'],project:'launchpad',milestones:{},description:'Fuel engineers convert grid power to propellant.'},
+    {id:'orbit',name:'Crewed spaceflight',requires:['rocketry'],project:'capsule',milestones:{},description:'Earth campaign complete. Flight crews can now deliver orbital cargo.'},
+  ]},
+  {name:'Interplanetary',title:'A second home.',industries:[],ideas:[
+    {id:'mars',name:'Mars landing',requires:['orbit'],project:'outpost',milestones:{},description:'One hundred settlers establish a pressurised base. Manage their work in the Mars panel.'},
+    {id:'terraform',name:'Independent Mars',requires:['mars'],activity:{independence:300},milestones:{},description:'Five minutes of local self-sufficiency unlocks the interstellar shipyard.'},
+  ]},
+  {name:'Interstellar',title:'Another sun.',industries:[],ideas:[
+    {id:'stars',name:'Interstellar settlement',requires:['terraform'],project:'ark',milestones:{},description:'The first generation ship reaches another star. New settlements draw on your accumulated knowledge.'}
+  ]},
 ];
 export const eras=chapters.map(c=>c.name);
 export const industryNodes:{id:string;x:number;y:number}[]=[];
@@ -1282,6 +1307,13 @@ for (const [era,chapter] of chapters.entries()) {
     industryNodes.push({id:i.role,x:i.x,y:i.y},{id:i.material,x:i.x+(i.vertical?0:210),y:i.y+(i.vertical?200:0)});
   }
 }
+technologies.push(
+  {id:'pack',name:'Pack hunting',era:0,requires:['tracking'],activity:{hunterTeam:90},milestones:{},description:'Three hunters learn coordinated drives. Hunting parties gain 30% of base food.'},
+  {id:'brewing',name:'Brewing',era:1,requires:['preservation'],activity:{surplusTime:180},milestones:{},description:'Holding 250 food for three minutes reveals fermentation. Food storage increases by 600.'},
+  {id:'alloys',name:'Refined metallurgy',era:3,requires:['casting'],activity:{smelterTeam:150},milestones:{},description:'Two smelters compare heats and improve copper yield by 50% of base.'},
+  {id:'university',name:'Universities',era:5,requires:['academy'],project:'library',activity:{scholarTeam:480},milestones:{},description:'A research community doubles base scholarship.'},
+  {id:'batteries',name:'Energy storage',era:8,requires:['electricity'],activity:{powerTime:180},milestones:{},description:'Hold 500 energy for three minutes. Solar arrays can replace coal and energy storage triples.'}
+);
 export const chapterTitle=(era:number)=>chapters[era].title;
 type Work={id:string;name:string;requires:string;after?:string;cost:Record<string,number>;effect:string};
 export const works:Work[]=[
@@ -1292,19 +1324,26 @@ export const works:Work[]=[
   {id:'archive',name:'Hall of records',requires:'writing',cost:{wood:200,stone:300,tablets:60},
    effect:'At 25 residents, unlock a preferred job for new arrivals.'},
   {id:'square',name:'Civic square',requires:'stewards',after:'granary',cost:{stone:600,wood:350,bronze:120,tablets:100},
-   effect:'At 40 residents, earn your city charter and 25 housing.'},
+   effect:'Support 200 people. At 40 residents with bronze blades, earn your city charter.'},
   {id:'canals',name:'Field canals',requires:'irrigation',cost:{stone:250,wood:180,clay:70},effect:'Four more fertile plots.'},
   {id:'quarry',name:'Quarry',requires:'prospecting',cost:{wood:250,stone:120},effect:'Stone collectors gain 50% of base yield.'},
   {id:'workshop',name:'Workshop',requires:'smelting',cost:{wood:350,copper:50},effect:'Charcoal burners produce 50% more charcoal.'},
-  {id:'roads',name:'Road network',requires:'transport',cost:{iron:90,stone:600,freight:100},effect:'Double cart capacity and unlock accounting with tablets.'},
+  {id:'roads',name:'Road network',requires:'transport',cost:{iron:90,stone:600,freight:100},effect:'Support 1,000 people, double cart capacity and unlock accounting with tablets.'},
   {id:'market',name:'Market',requires:'transport',cost:{wood:300,freight:80,tablets:60},effect:'Exchange surplus materials using freight.'},
   {id:'school',name:'School',requires:'accounting',cost:{wood:240,tablets:150,stone:300},effect:'Unlock scholars and accelerate professional practice by 50%.'},
   {id:'mill',name:'Water mill',requires:'engineering',cost:{iron:180,wood:450,learning:120},effect:'Power mechanical workshops and increase harvests.'},
   {id:'engines',name:'Steam works',requires:'coalfields',cost:{parts:180,iron:250,coal:300},effect:'Power steel production and steam transport.'},
-  {id:'grid',name:'Electrical grid',requires:'factory',cost:{steel:400,copper:250,parts:300,freight:500},effect:'Store electricity for new industries.'},
+  {id:'grid',name:'Electrical grid',requires:'factory',cost:{steel:400,copper:250,parts:300,freight:500},effect:'Support 100 million people and store electricity for new industries.'},
   {id:'dam',name:'Hydroelectric dam',requires:'electricity',cost:{steel:260,stone:900,parts:300},effect:'Supply renewable power after generating 600 energy.'},
-  {id:'network',name:'National data network',requires:'computing',cost:{circuits:240,steel:450,compute:300},effect:'Enable autonomous supply planning after 500 computation.'},
-  {id:'observatory',name:'Orbital observatory',requires:'ai',cost:{circuits:500,steel:900,compute:800,energy:1200},effect:'Complete the modern campaign.'},
+  {id:'network',name:'National data network',requires:'computing',cost:{circuits:240,steel:450,compute:300},effect:'Support 10 billion people and enable supply planning after 500 computation.'},
+  {id:'observatory',name:'Orbital observatory',requires:'ai',cost:{circuits:500,steel:900,compute:800,energy:1200},effect:'Begin the space programme.'},
+  {id:'library',name:'Great library',requires:'academy',cost:{stone:600,tablets:100,learning:120},effect:'Support 10,000 people and unlock university research.'},
+  {id:'cathedral',name:'Great cathedral',requires:'mills',cost:{stone:1600,parts:90,wood:800},effect:'Bring towns together to support 100,000 people. Double base stone production.'},
+  {id:'railway',name:'National railway',requires:'steam',cost:{steel:180,iron:300,coal:150},effect:'Support one million people and triple base freight production.'},
+  {id:'launchpad',name:'Spaceport',requires:'modern',cost:{steel:600,parts:500,compute:300},effect:'Open the propellant industry.'},
+  {id:'capsule',name:'First crewed launch',requires:'rocketry',cost:{fuel:300,circuits:100,steel:200},effect:'Complete the Earth campaign and begin orbital deliveries.'},
+  {id:'outpost',name:'Mars expedition',requires:'orbit',cost:{cargo:160,food:5000,steel:400,fuel:200},effect:'Send a founding expedition with supplies for 100 settlers.'},
+  {id:'ark',name:'Generation ship',requires:'terraform',cost:{cargo:600,compute:1500,steel:3000,fuel:1200},effect:'Send a self-sufficient settlement to another star.'},
 ];
 for(const id of ['granary','quarry','workshop','canals','school']){
   const w=works.find(w=>w.id===id)!;
@@ -1338,13 +1377,121 @@ function deliver(g:Game,dt:number) {
     if(paid[k]<total-1e-7)complete=false;
   }
   if(complete){
+    if(work.id==='outpost'||work.id==='ark'){
+      let free=g.population-Object.values(g.workers).reduce((a,b)=>a+b,0);
+      if(free<100&&g.fallback&&g.loan){
+        const release=Math.min(100-free,g.loan,g.workers[g.fallback]||0);
+        if(release){g.workers[g.fallback]-=release;g.loan-=release;free+=release}
+      }
+      if(free<100||g.population<105)return;
+      g.population-=100;
+    }
     (g.completed??=[]).push(work.id);
     g.work='';
   }
 }
+export const methods:{id:string;role:string;name:string;requires:string;input:Record<string,number>;extra:number}[]=[
+  {id:'steamPlough',role:'farmer',name:'Steam ploughs',requires:'steam',input:{coal:.03},extra:12},
+  {id:'tractors',role:'farmer',name:'Tractors',requires:'factory',input:{parts:.012,coal:.04},extra:35},
+  {id:'hydro',role:'farmer',name:'Hydroponics',requires:'computing',input:{energy:.25},extra:90},
+  {id:'robots',role:'farmer',name:'Autonomous farms',requires:'ai',input:{energy:.45,compute:.01},extra:245},
+  {id:'solar',role:'generator',name:'Solar arrays',requires:'batteries',input:{parts:.018},extra:0.5},
+  {id:'fission',role:'generator',name:'Nuclear reactors',requires:'ai',input:{steel:.04,freight:.08},extra:5},
+  {id:'electric',role:'smith',name:'Electric furnaces',requires:'electricity',input:{ore:.45,energy:.2},extra:1.5},
+  {id:'rail',role:'carter',name:'Rail freight',requires:'steam',input:{coal:.12},extra:4},
+];
+export function methodFor(g:Game,role:string){
+  const id=g.methods?.[role];
+  return id?methods.find(m=>m.id===id&&m.role===role&&g.tech.includes(m.requires)):undefined;
+}
+export function chooseMethod(g:Game,role:string,id:string){
+  const next={...g.methods};
+  if(!id)delete next[role];
+  else if(methods.some(m=>m.role===role&&m.id===id&&g.tech.includes(m.requires)))next[role]=id;
+  else return g;
+  const orders=g.orders?{...g.orders}:undefined;
+  if(orders?.[role]?.minimum)orders[role]={...orders[role],minimum:0};
+  return {...g,methods:next,orders};
+}
+
+const districts:[string,number][]=[['network',10_000_000_000],['grid',100_000_000],['railway',1_000_000],
+  ['cathedral',100_000],['library',10_000],['roads',1000],['square',200]];
+export const districtSize=(g:Game)=>districts.find(([id])=>built(g,id))?.[1]||0;
+export const growthBatch=(g:Game)=>Math.max(1,Math.min(housing(g)-g.population,Math.floor(g.population/100)));
+export function experimentHint(g:Game){
+  for(const t of technologies){
+    if(g.tech.includes(t.id)||!t.requires.every(id=>g.tech.includes(id)))continue;
+    for(const [key,seconds] of Object.entries(t.activity||{})){
+      const done=g.activity?.[key]||0;
+      if(done<seconds&&done>=seconds*.1){
+        const role=key.replace(/Team$/,'');
+        const profession=jobs.find(j=>j.id===role)?.name;
+        const hint=key==='surplusTime'?'Stored grain is beginning to ferment. Keep 250 food in reserve.':
+          key==='powerTime'?'Engineers are testing storage. Keep 500 energy in reserve.':
+          key==='farmerTeam'?'Farmers are experimenting with planting patterns. Keep three together.':
+          profession?(key.endsWith('Team')?'Keep '+teamSize[role]+' working together in '+profession+'.':profession+' practice is revealing new techniques.'):'';
+        if(hint)return hint+' '+Math.floor(100*done/seconds)+'%';
+      }
+    }
+  }
+  return '';
+}
+export const tasks=['solar','ice','oxygen','crops','construction','science'] as const;
+type Task=typeof tasks[number];
+export type Colony={shielded?:boolean;terraformed?:boolean;people:number;crew:Record<Task,number>;water:number;air:number;food:number;habitats:number;research:number;imports:boolean};
+export const newColony=():Colony=>({people:100,crew:{solar:0,ice:0,oxygen:0,crops:0,construction:0,science:0},
+  water:200,air:200,food:200,habitats:0,research:0,imports:false});
+export const availableCrew=(c:Colony)=>c.people-tasks.reduce((n,k)=>n+c.crew[k],0);
+export function changeCrew(c:Colony,k:Task,n:number){
+  if(!Number.isInteger(n)||n<0||n>c.crew[k]+availableCrew(c))return c;
+  return {...c,crew:{...c.crew,[k]:n}};
+}
+export function developColony(c:Colony):Colony{
+  if(c.terraformed)return c;
+  if(!c.shielded)return c.research>=50&&c.habitats>=3?{...c,shielded:true}:c;
+  return c.research>=250&&c.habitats>=10?{...c,terraformed:true}:c;
+}
+export function colonyRates(c:Colony){
+  const w=c.crew;
+  const demand=c.people*(c.shielded ? .05 : .1)+(c.people-w.solar-availableCrew(c))*.4;
+  const power=Math.min(1,w.solar*3/demand);
+  const water=power*(w.ice*.25-w.crops*.08-w.oxygen*.06)-c.people*(c.terraformed ? .002 : .004);
+  const air=power*w.oxygen*.14-c.people*(c.terraformed ? .0075 : .015);
+  const food=power*w.crops*.12-c.people*.018;
+  return {power,water,air,food,independent:power===1&&water>=0&&air>=0&&food>=0&&!c.imports};
+}
+function colonyStep(g:Game,c:Colony,dt:number,mars:boolean){
+  const r=colonyRates(c);
+  const shipment=mars&&c.imports?Math.min(g.stock.cargo,.08*dt):0;
+  if(shipment)g.stock.cargo-=shipment;
+  for(const k of ['water','air','food'] as const){
+    const net=k!=='water'&&c.water===0?-c.people*.02:r[k];
+    c[k]=Math.min(10*c.people,Math.max(0,c[k]+net*dt+shipment*25));
+  }
+  if(Math.min(c.water,c.air,c.food)<=0)return;
+  if(mars&&r.independent){
+    g.activity??={};
+    g.activity.independence=(g.activity.independence||0)+dt;
+  }
+  c.habitats+=c.crew.construction*r.power*dt/300;
+  c.research+=c.crew.science*r.power*dt/60;
+  const cap=Math.min(10000,100+Math.floor(c.habitats)*5);
+  if(r.independent&&c.people<cap&&Math.floor(g.time/20)<Math.floor((g.time+dt)/20))c.people++;
+}
+function validColony(c:Colony){
+  const whole=(v:number)=>Number.isInteger(v)&&v>=0;
+  return !!c&&!!c.crew&&(c.shielded===undefined||typeof c.shielded==='boolean')&&
+    (c.terraformed===undefined||typeof c.terraformed==='boolean')&&whole(c.people)&&c.people>=100&&c.people<=10000&&tasks.every(k=>whole(c.crew[k]))&&availableCrew(c)>=0&&
+    [c.water,c.air,c.food,c.habitats,c.research].every(v=>Number.isFinite(v)&&v>=0)&&typeof c.imports==='boolean';
+}
 export function nextGoal(g:Game){
   const has=(id:string)=>g.tech.includes(id);
-  if(has('modern'))return 'Campaign complete. Your observatory is online. Continue refining the economy at your own pace.';
+  if(has('stars'))return 'Interstellar settlement founded. Sustain both colonies and keep developing Earth.';
+  if(has('terraform'))return 'Leave 100 people free and build the generation ship. Research teams on Mars improve computation on Earth.';
+  if(has('mars'))return 'Balance power, water, air and food on Mars with imports off for five productive minutes.';
+  if(has('orbit'))return 'Earth campaign complete. Staff flight crews and supply the Mars expedition. Reserve 100 unassigned people for departure.';
+  if(has('rocketry'))return 'Assign fuel engineers and complete the first crewed launch.';
+  if(has('modern'))return 'Observatory online. Build a spaceport to unlock rocket fuel.';
   if(has('ai'))return 'Build the orbital observatory and generate 1,200 computation.';
   if(has('computing'))return 'Power programmers, build a national data network and generate 500 computation.';
   if(has('electronics'))return 'Supply technicians with energy, copper and parts to make 120 circuits.';
@@ -1396,11 +1543,11 @@ function planLabour(g:Game){
   for(const [id,o] of Object.entries(g.orders||{})){
     if(!visible.has(id))continue;
     const j=jobs.find(j=>j.id===id)!;
-    const product=Object.keys(j.output)[0],input=Object.keys(j.input)[0];
+    const product=Object.keys(j.output)[0],input=Object.keys(jobInputs(g,id))[0];
     const ceiling=o.ceiling||0;
     const full=ceiling>0 && g.stock[product]>=ceiling*(g.resting?.[id] ? .8 : 1);
     if(ceiling)(g.resting??={})[id]=full;
-    const stop=full||!!(o.minimum&&g.stock[input]<o.minimum);
+    const stop=full||!!(o.minimum&&input&&g.stock[input]<o.minimum);
     const target=o.percent?Math.floor(g.population*o.count/100):o.count;
     if(stop||o.count>0){
       const wanted=stop?0:target;
@@ -1410,11 +1557,13 @@ function planLabour(g:Game){
   }
   if(g.planning&&g.tech.includes('ai')&&g.work){
     const w=works.find(w=>w.id===g.work)!;
+    const visited=new Set<string>();
     const supply=(k:string,need:number)=>{
       if((g.stock[k]||0)>=need)return;
       const maker=jobs.find(j=>j.output[k]&&visible.has(j.id));
-      if(!maker||targets.has(maker.id))return;
-      for(const input of Object.keys(maker.input))supply(input,10);
+      if(!maker||targets.has(maker.id)||visited.has(maker.id))return;
+      visited.add(maker.id);
+      for(const input of Object.keys(jobInputs(g,maker.id)))supply(input,10);
       targets.set(maker.id,1);
     };
     for(const [k,total] of Object.entries(w.cost))supply(k,total-(g.delivered?.[w.id]?.[k]||0));
@@ -1435,7 +1584,7 @@ function exchange(g:Game,dt:number){
 }
 function validPolicy(g:Game){
   const role=(id:string)=>jobs.some(j=>j.id===id&&unlocked(g,j.tech));
-  const integer=(n:number)=>Number.isInteger(n)&&n>=0&&n<=1000000;
+  const integer=(n:number)=>Number.isInteger(n)&&n>=0&&n<=100_000_000_000;
   if(g.planning!==undefined&&(typeof g.planning!=='boolean'||!g.tech.includes('ai')))return false;
   if(g.loan!==undefined&&!integer(g.loan))return false;
   if(g.fallback&&(!g.tech.includes('administration')||!role(g.fallback)))return false;
@@ -1471,6 +1620,10 @@ export function validSave(value: unknown): value is Game {
     typeof n === 'number' && Number.isFinite(n) && n >= 0;
   return (
     g.version === 1 &&
+    Array.isArray(g.tech) &&
+    (g.methods===undefined||!!g.methods&&typeof g.methods==='object'&&!Array.isArray(g.methods)&&Object.keys(g.methods).every(k=>!!methodFor(g,k))) &&
+    (g.mars===undefined||g.tech.includes('mars')&&validColony(g.mars)) &&
+    (g.stars===undefined||g.tech.includes('stars')&&validColony(g.stars)) &&
     (g.completed===undefined || (Array.isArray(g.completed) && new Set(g.completed).size===g.completed.length &&
       g.completed.every(id=>works.some(w=>w.id===id)))) &&
     (g.delivered===undefined || (!!g.delivered && typeof g.delivered==='object' && !Array.isArray(g.delivered) &&
@@ -1529,7 +1682,7 @@ export function validSave(value: unknown): value is Game {
     count(g.population) &&
     Number.isInteger(g.population) &&
     g.population >= 5 &&
-    g.population <= 10000 &&
+    g.population <= 10_000_000_000 &&
     typeof g.paused === 'boolean' &&
     count(g.time) &&
     count(g.savedAt) &&
@@ -1573,20 +1726,20 @@ export const unlocked = (g: Game, t?: string) =>
   !t ||
   g.tech.includes(t) ||
   (t === 'clayworking' && g.tech.includes('pottery'));
-export const housing = (g: Game) =>
+export const housing = (g: Game) => Math.min(10_000_000_000,Math.max(districtSize(g),
   10 + (knows(g,'city')?25:0) + (found(g,'spring') ? 2 : 0) +
   (g.shelters || 0) * 2 +
   (g.upgradedShelters || 0) * 2 +
   g.buildings.home * 5 +
-  (g.tech.includes('community') ? 5 : 0);
+  (g.tech.includes('community') ? 5 : 0)));
 export const capacity = (g: Game, _k: string) =>
-  500 + level(g,'granary')*800 +
+  (_k==='energy'&&knows(g,'batteries')?3:1)*(Math.max(500,g.population*20) + (_k==='food'&&knows(g,'brewing')?600:0) + level(g,'granary')*800 +
   g.buildings.warehouse * 500 +
   Math.floor(g.stock.pottery || 0) * 2 +
   (g.legacyStorage || 0) +
-  (knows(g,'basketry') ? 100 : 0) + (knows(g,'preservation') ? 300 : 0);
+  (knows(g,'basketry') ? 100 : 0) + (knows(g,'preservation') ? 300 : 0));
 export const workerCost = (g: Game) =>
-  Math.ceil(30 * Math.pow(1.12, g.population - 5));
+  knows(g,'city') ? 150*growthBatch(g) : Math.ceil(30 * Math.pow(1.12, Math.min(65,g.population - 5)));
 export const buildingCost = (
   g: Game,
   k: 'home' | 'warehouse',
@@ -1621,7 +1774,7 @@ export function assign(g: Game, id: string, delta: number) {
 export function recruit(g: Game) {
   const n = structuredClone(g);
   if (n.population >= housing(n) || !pay(n, { food: workerCost(n) })) return g;
-  n.population++;
+  n.population+=growthBatch(n);
   return n;
 }
 export function discoveryProgress(g: Game, key: string) {
@@ -1678,7 +1831,7 @@ const habitats: Record<string, [string, number, number]> = {
 export function environment(g: Game, id: string) {
   const workers = g.workers[id] || 0;
   if (id === 'farmer') {
-    const plots = 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
+    const plots = Math.floor(districtSize(g)/100) + 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
       (knows(g,'irrigation') ? 6 + (found(g,'rice') ? 2 : 0) : 0) +
       (knows(g,'surplus') ? 6 : 0);
     return {name:'Fertile plots', limit:plots, recovery:0,
@@ -1707,13 +1860,21 @@ function regenerate(g: Game, dt: number, woodActive: boolean) {
 
 export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   const entries: [string,number][] = [];
+  const method=methodFor(g,id);
+  if(method) entries.push([method.name,method.extra]);
+  if(id==='knapper'&&built(g,'cathedral'))entries.push(['Cathedral workshops',1]);
+  if(id==='carter'&&built(g,'railway'))entries.push(['National railway',2]);
+  if(id==='programmer'&&(g.mars||g.stars))entries.push(['Off-world research',Math.min(4,((g.mars?.research||0)+(g.stars?.research||0))/1000)]);
   const add = (key:string, amount:number, condition=true) => {
     if (condition && knows(g,key)) entries.push([key,amount]);
   };
   const find = (key:string, amount:number) => {
     if (found(g,key)) entries.push([key,amount]);
   };
+  if(id==='scholar')add('university',1);
+  if(id==='smelter')add('alloys',.5);
   if (id==='hunter' && resource==='food') {
+    add('pack',.3,(g.workers.hunter||0)>=3);
     add('woodworking',.2); add('tracking',.15); add('spearmaking',.4);
     add('group',.2,(g.workers.hunter||0)>=3); add('bows',.25);
     add('dogs',.15); find('wildboar',.1); add('roasting',.15*cooking/.2,cooking>0);
@@ -1821,6 +1982,8 @@ export function upgradingShelter(g: Game) {
   );
 }
 export function jobInputs(g: Game, id: string): Record<string, number> {
+  const method=methodFor(g,id);
+  if(method)return method.input;
   return id === 'shelterbuilder' && upgradingShelter(g)
     ? { wood: 0.3, clay: 0.2, fibres: 0.1 }
     : jobs.find((j) => j.id === id)?.input || {};
@@ -1865,6 +2028,12 @@ export function foodBalance(g: Game, cooking = true) {
         ((j.output.food ? j.output.food * yieldScale(g,j.id,'food',cookingBonus) : 0) -
           (j.input.food || 0));
     }
+  const farm=methodFor(g,'farmer');
+  if(farm){
+    const amount=(g.workers.farmer||0)*bonus*(1+cookingBonus);
+    const supplied=Math.min(amount,...Object.entries(farm.input).map(([k,v])=>g.stock[k]/v));
+    rate-=(amount-supplied)*farm.extra*.8*(environment(g,'farmer')?.factor??1);
+  }
   return rate;
 }
 export function waitingForFood(g: Game, id: string) {
@@ -1872,7 +2041,7 @@ export function waitingForFood(g: Game, id: string) {
     jobs.find((j) => j.id === id)?.group !== 'food' && foodBalance(g) <= 1e-9
   );
 }
-export const teamSize:Record<string,number>={miner:3,farmer:3,scholar:2,steelworker:2};
+export const teamSize:Record<string,number>={hunter:3,smelter:2,miner:3,farmer:3,scholar:2,steelworker:2};
 function step(
   g: Game,
   dt: number,
@@ -1925,9 +2094,10 @@ function step(
     for (const [k, v] of Object.entries(inputs))
       fraction = Math.min(fraction, (g.stock[k] || 0) / (v * amount));
     if (fraction < 0.999) blocked?.push(j.id);
+    const handWork=j.id==='farmer'?amount*(1-Math.max(0,fraction)):0;
     amount *= Math.max(0, fraction);
     const activeWorkerTime =
-      amount / (bonus * (j.group === 'food' ? 1 + heat.bonus : 1));
+      (amount+handWork) / (bonus * (j.group === 'food' ? 1 + heat.bonus : 1));
     g.activity ??= {};
     g.activity[j.id] = (g.activity[j.id] || 0) + activeWorkerTime*(1+.5*level(g,'school'));
     const team=teamSize[j.id];
@@ -1938,10 +2108,9 @@ function step(
     for (const [k, v] of Object.entries(inputs))
       g.stock[k] = Math.max(0, g.stock[k] - v * amount);
     for (const [k, v] of Object.entries(j.output)) {
-      const output =
-        v *
-        amount *
-        yieldScale(g, j.id, k, heat.bonus);
+      const scale=yieldScale(g,j.id,k,heat.bonus);
+      const manual=handWork?scale-(methodFor(g,j.id)?.extra||0)*(environment(g,j.id)?.factor??1):0;
+      const output=v*(amount*scale+handWork*manual);
       if (outputLog) outputLog[j.id+'/'+k]=output/dt;
       if (k === 'enclosures') {
         g.herd ??= {
@@ -2019,8 +2188,15 @@ function step(
   }
   exchange(g,dt);
   deliver(g,dt);
+  g.activity??={};
+  if(knows(g,'preservation')&&g.stock.food>=250)g.activity.surplusTime=(g.activity.surplusTime||0)+dt;
+  if(knows(g,'electricity')&&g.stock.energy>=500)g.activity.powerTime=(g.activity.powerTime||0)+dt;
+  if(g.mars)colonyStep(g,g.mars,dt,true);
+  if(g.stars)colonyStep(g,g.stars,dt,false);
   g.time += dt;
   discover(g);
+  if(knows(g,'mars'))g.mars??=newColony();
+  if(knows(g,'stars'))g.stars??=newColony();
 }
 export function advance(g: Game, seconds: number) {
   // Old workers return to the free pool. Preserve buildings, village
@@ -2048,10 +2224,12 @@ export function advance(g: Game, seconds: number) {
     step(n, dt);
     if (n.settings?.autoGrowth !== false)
       while (n.population < housing(n) && n.stock.food >= workerCost(n)) {
+        const batch=growthBatch(n);
+        if(knows(n,'city')&&foodBalance(n,false)<batch*.15+Math.max(1,n.population*.03))break;
         n.stock.food -= workerCost(n);
-        n.population++;
+        n.population+=batch;
         if(n.preferred && knows(n,'stewards')){
-          n.workers[n.preferred]=(n.workers[n.preferred]||0)+1;
+          n.workers[n.preferred]=(n.workers[n.preferred]||0)+batch;
         }
       }
     remaining -= dt;
@@ -2139,7 +2317,9 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
   if (g.population >= housing(g))
     add(
       visible.has('shelterbuilder') ? 'shelterbuilder' : 'population',
-      visible.has('shelterbuilder')
+      districtSize(g)&&g.population>=districtSize(g)
+        ? 'Expand regional capacity through Public works.'
+        : visible.has('shelterbuilder')
         ? 'Population capacity reached—assign shelter builders.'
         : 'Your camp has reached its population capacity.',
     );

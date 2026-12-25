@@ -1,3 +1,4 @@
+import {campaign} from '../scripts/campaign-balance.mjs'
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -608,6 +609,7 @@ test('craft practice excludes blocked work and old discoveries stay unlocked', (
 test('dwelling upgrades spend new materials, add capacity and fall back to basic shelters', async () => {
   const { housing } = await import('../lib/game.ts');
   const g = initialState();
+  g.randomSeed=123456789;
   g.tech = ['sheltermaking','dwellings'];
   g.settings = { showHuntingGuide: true, autoGrowth: false };
   g.shelters = 1;
@@ -718,16 +720,8 @@ test('axes require practice and materials without using up a supply',()=>{
  assert.equal(advance(n,1).produced.wood-n.produced.wood,.75)
 })
 test('all discoveries reachable with manual staffing from five people',()=>{
- let g=initialState();g.randomSeed=123456789;g.workers={hunter:2,gatherer:3}
- for(let i=0;i<3500&&!g.tech.includes('modern');i++){
-  if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
-  g=advance(g,10)
-  for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer']){
-   const goal=g.tech.includes('city')?({farmer:5,scribe:2,claydigger:2,miner:3,burner:2,woodcutter:3,scholar:2,smith:2,steelworker:2}[id]||1):1
-   if(visibleConcepts(g).has(id)&&(g.workers[id]||0)<goal)g=assign(g,id,1)
-  }
- }
- g=advance(g,4500)
+ const {g}=campaign(123456789)
+ assert.ok(g.stars)
  assert.deepEqual(compendium.filter(e=>!g.discoveries.includes(e.id)).map(e=>e.id),[])
  assert.deepEqual(technologies.filter(t=>!g.tech.includes(t.id)).map(t=>t.id),[])
  assert.ok(validSave(g))
@@ -861,4 +855,74 @@ test('deep mining needs simultaneous practice',()=>{
  assert.ok(!n.tech.includes('deepMining'))
  n.workers.miner=3
  assert.ok(advance(n,121).tech.includes('deepMining'))
+})
+
+import {chooseMethod,methodFor,experimentHint,newColony,changeCrew,developColony,colonyRates,growthBatch} from '../lib/game.ts'
+
+test('team experiments provide a partial clue and stop when the team splits',()=>{
+ const g=stable();g.workers={hunter:3};g.tech=['tracking']
+ const n=advance(g,20)
+ assert.match(experimentHint(n),/Hunter/)
+ n.workers.hunter=2
+ assert.equal(advance(n,100).activity.hunterTeam,20)
+ n.workers.hunter=3
+ assert.ok(advance(n,70).tech.includes('pack'))
+})
+test('tractor work uses inputs, switches back and preserves the manual harvest during shortages',()=>{
+ const g=stable();g.workers={farmer:2};g.tech=['agriculture']
+ assert.equal(chooseMethod(g,'farmer','tractors'),g)
+ g.tech.push('factory')
+ const n=chooseMethod(g,'farmer','tractors')
+ assert.ok(validSave(n))
+ assert.equal(advance(n,1).stock.food,advance(g,1).stock.food)
+ n.stock.parts=1;n.stock.coal=1
+ const m=advance(n,1)
+ assert.ok(m.stock.food>40&&m.stock.parts<1&&m.stock.coal<1)
+ assert.equal(methodFor(chooseMethod(m,'farmer',''),'farmer'),undefined)
+ assert.ok(!validSave({...g,methods:{farmer:'solar'}}))
+})
+test('nation-scale growth uses batches, respects capacity and survives a save',()=>{
+ const g=stable();g.tech=['city','agriculture'];g.completed=['network']
+ g.population=9_999_999_900;g.workers={farmer:8_000_000_000};g.settings.autoGrowth=true
+ assert.equal(growthBatch(g),100)
+ const n=advance(g,1)
+ assert.equal(n.population,10_000_000_000)
+ assert.ok(validSave(JSON.parse(JSON.stringify(n))))
+})
+test('supply planning terminates with rail freight and coal depending on each other',()=>{
+ let g=stable()
+ g.tech=['census','ai','steam','coalfields','transport','computing']
+ g.planning=true;g.work='engines';g=chooseMethod(g,'carter','rail')
+ assert.equal(advance(g,5).workers.collier,1)
+})
+test('an expedition waits for idle settlers and transfers them only once',()=>{
+ const g=stable()
+ g.tech=['orbit'];g.work='outpost';g.delivered={outpost:{cargo:160,food:5000,steel:400,fuel:200}}
+ g.population=105;g.workers={hunter:6}
+ assert.ok(!advance(g,1).mars)
+ g.workers.hunter=5
+ const n=advance(g,2)
+ assert.equal(n.population,5)
+ assert.equal(n.mars.people,100)
+ assert.ok(validSave(n))
+})
+test('depleted Mars recovers without imports, advances offline and develops habitats',()=>{
+ const g=stable();g.tech=['mars'];g.mars=newColony()
+ const n=advance(g,300)
+ assert.equal(n.mars.food,0)
+ assert.equal(changeCrew(n.mars,'ice',101),n.mars)
+ for(const [task,v] of Object.entries({solar:17,ice:18,oxygen:17,crops:21,construction:6,science:20}))
+   n.mars=changeCrew(n.mars,task,v)
+ assert.ok(colonyRates(n.mars).independent)
+ const m=advance(n,1000)
+ assert.ok(m.mars.food>0&&m.tech.includes('terraform'))
+ assert.deepEqual(m,advance(advance(n,400),600))
+ assert.ok(developColony(developColony(m.mars)).terraformed)
+ assert.ok(validSave(m))
+})
+test('cargo support spends Earth cargo and cannot earn independence',()=>{
+ const g=stable();g.tech=['mars'];g.mars=newColony();g.stock.cargo=50;g.mars.imports=true
+ const n=advance(g,300)
+ assert.ok(n.mars.food>200&&n.stock.cargo<27&&!n.activity.independence)
+ assert.ok(!validSave({...n,mars:{...n.mars,food:-1}}))
 })

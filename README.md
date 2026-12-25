@@ -1,6 +1,6 @@
 # Civ Idle
 
-A browser idle game that follows a settlement from a five-person camp to an orbital observatory.
+A browser idle game that follows a settlement from a five-person camp to a settlement around another star.
 
 Start paused with five people and no food. Assign hunters and gatherers, then unpause to discover resources, professions and early technologies through normal gameplay. Organise a draggable network of connected concepts as your settlement grows.
 
@@ -54,12 +54,23 @@ This branch continues the original circular map. The city charter opens the seco
 
 Projects draw materials gradually while the simulation runs. Switching preserves deliveries. A completed project cannot consume further supplies. New industries use the same production, offline, preview and discovery code as the original jobs.
 
-Run `node --experimental-strip-types scripts/campaign-balance.mjs` with Node 22.13+ to simulate eight starts. The script starts with one person per new profession and expands teams after the charter, starts eligible projects in order and reports elapsed seconds at milestones. This measures a scripted path, not typical human playtime.
+Run `node --experimental-strip-types scripts/campaign-balance.mjs` with Node 22.13+ to simulate eight starts. The script starts with one person per new profession, expands teams after the charter, switches to tractors and staffs Mars, starts eligible projects in order and reports elapsed seconds at milestones. This measures a scripted path, not typical human playtime.
 
 ## Modern campaign preview
 
-After the charter, staff three miners together for two productive minutes. Ironworking, roads and freight open up education, market exchange and mechanisation. Keep clay and tablets flowing to scholars. Industry competes with electricity for coal. The final observatory needs steel, stored energy, circuits and computation. Play continues after completion. Off-world settlements are outside this preview.
+After the charter, staff three miners together for two productive minutes. Ironworking, roads and freight open up education, market exchange and mechanisation. Keep clay and tablets flowing to scholars. Industry competes with electricity for coal. The orbital observatory needs steel, stored energy, circuits and computation. The observatory opens the space programme.
 
 The Census unlocks job targets in each profession panel. Accounting adds stock ceilings. Targets restart below 80% of the ceiling. Administration lets idle workers take temporary work under Public works. Bureaucracy adds percentage targets, rounded down. Computing checks minimum input stocks. AI planning can optionally staff missing project inputs. Set a positive target if you want a paused job to resume automatically. Earlier orders take priority when labour is scarce.
 
 Use the industry buttons to fold groups into summary circles. Searching temporarily expands groups. Folding does not affect production.
+
+## Interstellar campaign preview
+
+The campaign has 13 chapters and 84 technologies. The original circles, passive tools and manual start remain. Clues appear during experiments. Three hunters, two smelters, stored food and stored energy can lead to new discoveries.
+
+- After the city charter, each new person costs 150 food. Automatic growth uses batches of up to 1% of population, rounded down with a minimum of one. It keeps a surplus of at least 20% of current upkeep or one food per second, whichever is larger, without relying on cooking. Use the percentage buttons to allocate idle residents. Automatic staffing still requires discoveries.
+- The civic square, roads, great library, cathedral, railway, grid and national network raise regional housing capacity. Ten billion is the Earth population ceiling. Food and labour still constrain growth. A small population can finish the campaign.
+- Choose a method on the farmer, ironworker, carter or grid operator circle. Inputs replace the original recipe. Farmers revert to hand work for any shortfall. Other jobs can stall if their suppliers depend on their outputs. Switch methods to restart production. A change clears the input minimum.
+- Build a spaceport and launch a crewed capsule to complete Earth. Fuel engineers and flight crews supply the Mars expedition. The expedition and the generation ship each depart with 100 idle residents from Earth. Keep five more people at home.
+- Allocate local workers on Mars. Solar power runs ice extraction, oxygen and greenhouses. Empty reserves pause research and construction. Imports cost orbital cargo. Accumulate five minutes of self-sufficiency with imports off to unlock the generation ship. Habitats and research enable shielding and terraforming. The second colony operates independently. Research from both worlds boosts computation on Earth.
+- Progress continues for up to eight hours away, including construction, trade and colony production. Existing save fields are preserved. Older saves initialise new resources at zero. Living standards and new Earth population needs are excluded.

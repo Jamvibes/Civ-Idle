@@ -20,7 +20,7 @@ import {
   resources,
   technologies,
   unlocked,
-  visibleConcepts, teamSize, setOrder,
+  visibleConcepts, teamSize, setOrder, methods, chooseMethod, methodFor, growthBatch,
   waitingForFood,
   assign,
   capacity,
@@ -74,7 +74,7 @@ const defaultPositions: Concept[] = [
   { id: 'pottery', x: 720, y: 975 },
 ];
 const number = (v: number) =>
-  v.toLocaleString('en', { maximumFractionDigits: 2 });
+  v.toLocaleString('en', { notation:v>=100000?'compact':'standard', maximumFractionDigits: 2 });
 export default function ConceptMap({
   game,
   ready,
@@ -200,6 +200,7 @@ export default function ConceptMap({
     Crafts:['fibrecollector','fibres','cordmaker','cord','tanner','hideworker','clothing','preparedhides'],
     Metals:['miner','ore','burner','charcoal','smelter','copper','founder','bronze','tinwasher','tin','smith','iron'],
     Industry:['wright','parts','collier','coal','steelworker','steel','generator','energy'],
+    Space:['chemist','fuel','pilot','cargo'],
     Research:['scribe','tablets','scholar','learning','technician','circuits','programmer','compute']
   }).map(([label,ids])=>({label,members:positions.filter(n=>ids.includes(n.id)&&visible.has(n.id))}))
     .filter(group=>group.members.length>=3);
@@ -211,7 +212,8 @@ export default function ConceptMap({
   };
   const order=game.orders?.[job?.id||'']||{count:0};
   const product=job?Object.keys(job.output)[0]:'';
-  const ingredient=job?Object.keys(job.input)[0]:'';
+  const ingredient=job?Object.keys(jobInputs(game,job.id))[0]:'';
+  const choices=methods.filter(m=>m.role===job?.id&&game.tech.includes(m.requires));
   const availableJobs = jobs.filter((j) => visible.has(j.id));
   const matches = (id: string) =>
     name(id).toLowerCase().includes(query.trim().toLowerCase()) &&
@@ -267,7 +269,7 @@ export default function ConceptMap({
   edges.push({
     from: 'food',
     to: 'population',
-    label: `${number(game.population * 0.15)} food/s upkeep · ${workerCost(game)} food grows population automatically`,
+    label: `${number(game.population * 0.15)} food/s upkeep · ${number(workerCost(game))} food for ${number(growthBatch(game))} new residents`,
     kind: 'input',
   });
   if (visible.has('potter'))
@@ -606,7 +608,7 @@ export default function ConceptMap({
                         } as CSSProperties
                       }
                       aria-pressed={selected === n.id}
-                      aria-label={`${name(n.id)}${locked ? ', locked' : ''}. ${j ? `${game.workers[n.id] || 0} workers` : r ? `${number(game.stock[n.id])} stored` : `${game.population} settlers`}. Show connections`}
+                      aria-label={`${name(n.id)}${locked ? ', locked' : ''}. ${j ? `${game.workers[n.id] || 0} workers` : r ? `${number(game.stock[n.id])} stored` : `${number(game.population)} settlers`}. Show connections`}
                       data-search-match={filtering ? matches(n.id) : undefined}
                       onPointerDown={(e) => {
                         if (!ready || e.button !== 0) return;
@@ -725,13 +727,13 @@ export default function ConceptMap({
                         {locked
                           ? 'Undiscovered'
                           : j
-                            ? `${game.workers[n.id] || 0} ${waitingForFood(game, n.id) ? 'assigned' : 'working'}`
+                            ? `${number(game.workers[n.id] || 0)} ${waitingForFood(game, n.id) ? 'assigned' : 'working'}`
                             : r
                               ? n.id === 'food'
-                                ? `${number(game.stock.food)} / ${workerCost(game)}`
+                                ? `${number(game.stock.food)} / ${number(workerCost(game))}`
                                 : number(game.stock[n.id])
                               : concepts[n.id]?.summary ||
-                                `${game.population} settlers`}
+                                `${number(game.population)} settlers`}
                       </small>
                       {j && blocked.includes(j.id) && (
                         <span className="node-shortage">
@@ -863,7 +865,7 @@ export default function ConceptMap({
                             );
                           }}
                         />
-                        <span>{free} people available</span>
+                        <span>{number(free)} people available</span>
                       </div>
                       <button
                         disabled={!game.workers[job.id]}
@@ -884,9 +886,22 @@ export default function ConceptMap({
                       )}
                     </div>
                   ))}
+                {job&&game.population>=40&&<div className="industry-folds">
+                  {[.1,.5,1].map(f=><button key={f} disabled={!free} onClick={()=>onChange(g=>assign(g,job.id,Math.ceil(free*f)))}>+{f*100}% idle</button>)}
+                </div>}
+                {job&&choices.length>0&&<section className="policy">
+                  <strong>Production method</strong>
+                  <select aria-label="Production method" value={methodFor(game,job.id)?.id||''}
+                    onChange={e=>{const id=e.currentTarget.value;onChange(g=>chooseMethod(g,job.id,id))}}>
+                    <option value="">Standard</option>
+                    {choices.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
+                  </select>
+                  {choices.map(m=><small key={m.id}>{m.name} · +{m.extra*100}% of base · {Object.entries(m.input).map(([k,v])=>v+' '+name(k)).join(' + ')} per unit of work</small>)}
+                  <small>Replaces standard inputs and clears the input minimum. {job.id==='farmer'?'Farmers work by hand when supplies run short.':'Switch back to Standard at any time.'}</small>
+                </section>}
                 {job && teamSize[job.id] && <p>Team practice · {teamSize[job.id]} or more working together · {Math.floor(game.activity?.[job.id+'Team']||0)} productive seconds</p>}
                 {job && game.tech.includes('census') && (
-                  <form className="policy" key={job.id} onSubmit={e=>{
+                  <form className="policy" key={job.id+ingredient+(methodFor(game,job.id)?.id||'')} onSubmit={e=>{
                     e.preventDefault();
                     const data=new FormData(e.currentTarget);
                     const count=Number(data.get('count')), percent=data.has('percent');
@@ -895,10 +910,10 @@ export default function ConceptMap({
                   }}>
                     <strong>Staffing · {order.count?order.count+(order.percent?'%':' workers'):'Manual'}</strong>
                     <small>Checks every 5 seconds. Set all values to zero to stop managing this job.</small>
-                    <label>Target <input type="number" name="count" min="0" max="1000000" defaultValue={order.count}/></label>
+                    <label>Target <input type="number" name="count" min="0" max="100000000000" defaultValue={order.count}/></label>
                     {game.tech.includes('bureaucracy')&&<label><input type="checkbox" name="percent" defaultChecked={order.percent}/> % of population</label>}
-                    {game.tech.includes('accounting')&&resources[product]&&<label>Pause at {name(product)} <input type="number" name="ceiling" min="0" max="1000000" defaultValue={order.ceiling||0}/></label>}
-                    {game.tech.includes('computing')&&resources[ingredient]&&<label>Require at least {name(ingredient)} <input type="number" name="minimum" min="0" max="1000000" defaultValue={order.minimum||0}/></label>}
+                    {game.tech.includes('accounting')&&resources[product]&&<label>Pause at {name(product)} <input type="number" name="ceiling" min="0" max="100000000000" defaultValue={order.ceiling||0}/></label>}
+                    {game.tech.includes('computing')&&resources[ingredient]&&<label>Require at least {name(ingredient)} <input type="number" name="minimum" min="0" max="100000000000" defaultValue={order.minimum||0}/></label>}
                     <button type="submit">Apply staffing</button>
                   </form>
                 )}

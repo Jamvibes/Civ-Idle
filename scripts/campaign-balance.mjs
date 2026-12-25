@@ -1,19 +1,32 @@
-import {advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave} from '../lib/game.ts'
-console.log(technologies.length,'discoveries. Times in simulated seconds.')
-for(let seed=1;seed<=8;seed++){
- let g=initialState();g.paused=false;g.randomSeed=Math.imul(seed,2654435761)>>>0;g.workers={hunter:2,gatherer:3}
- let times={}
- for(let t=10;t<=35000;t+=10){
- if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
- g=advance(g,10)
- const seen=visibleConcepts(g)
- for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer']){
-   const goal=g.tech.includes('city')?({farmer:5,scribe:2,claydigger:2,miner:3,burner:2,woodcutter:3,scholar:2,smith:2,steelworker:2}[id]||1):1
+import {advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
+import {pathToFileURL} from 'node:url'
+
+export function campaign(seed){
+ let g=initialState();g.paused=false;g.randomSeed=seed;g.workers={hunter:2,gatherer:3}
+ const times={}
+ for(let t=10;t<=60000;t+=10){
+  if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
+  g=advance(g,10)
+  const seen=visibleConcepts(g)
+  const targets={hunter:3,farmer:10,scribe:3,claydigger:2,miner:6,burner:4,woodcutter:7,scholar:2,smith:4,steelworker:4,smelter:2,collier:6,carter:4,generator:5,technician:3,programmer:3,wright:3,chemist:4,pilot:4}
+  for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','hunter','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer','chemist','pilot']){
+   const goal=g.tech.includes('city')?(targets[id]||1):1
    if(seen.has(id)&&(g.workers[id]||0)<goal)g=assign(g,id,1)
+  }
+  if(g.tech.includes('factory')&&!g.methods?.farmer)g=chooseMethod(g,'farmer','tractors')
+  if(g.mars&&!g.mars.crew.solar){
+   for(const [task,n] of Object.entries({solar:17,ice:18,oxygen:17,crops:21,science:10,construction:5}))g.mars=changeCrew(g.mars,task,n)
+  }
+  for(const k of ['agriculture','prospecting','casting','city','transport','academy','mills','steam','electricity','modern','orbit','mars','stars'])if(g.tech.includes(k))times[k]??=t
+  if(times.stars)break
  }
- for(const k of ['agriculture','prospecting','casting','city','transport','academy','mills','steam','electricity','modern'])if(g.tech.includes(k))times[k]??=t
- if(times.modern)break
+ return {g,times}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ console.log(technologies.length,'discoveries. Times in simulated seconds.')
+ for(let seed=1;seed<=8;seed++){
+  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0)
+  console.log(seed,times,g.population,validSave(g))
+  if(!times.stars||!validSave(g)||g.tech.length!==technologies.length)process.exitCode=1
  }
- console.log(seed,times,g.population,validSave(g))
- if(!times.modern||!validSave(g))process.exitCode=1
 }

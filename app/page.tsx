@@ -37,7 +37,7 @@ import DiscoveryCelebrations from '@/components/discovery-celebrations';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
+  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
   jobs,
@@ -57,7 +57,7 @@ import {
 } from '@/lib/game';
 const fmt = (n: number) =>
   n >= 10000
-    ? `${(n / 1000).toFixed(1)}k`
+    ? n.toLocaleString('en',{notation:'compact',maximumFractionDigits:2})
     : n.toLocaleString('en', { maximumFractionDigits: 1 });
 const recipe = (r: Record<string, number>) =>
   Object.entries(r)
@@ -233,6 +233,9 @@ export default function Home() {
   const idle =
     game.population - Object.values(game.workers).reduce((a, b) => a + b, 0);
   const { rates, blocked } = ratePreview(game);
+  const batch=growthBatch(game);
+  const growthHeld=game.tech.includes('city')&&foodBalance(game,false)<batch*.15+Math.max(1,game.population*.03);
+  const hint=experimentHint(game);
   const era = Math.max(
     0,
     ...technologies.filter((t) => game.tech.includes(t.id)).map((t) => t.era),
@@ -474,6 +477,7 @@ export default function Home() {
                 {era===3&&game.tech.includes('city') ? 'Your first city.' : chapterTitle(era)}
               </h1>
               <p>{nextGoal(game)}</p>
+              {hint&&<p className="experiment">✦ {hint}</p>}
             </div>
             <span className="era-seal">
               <Landmark size={31} />
@@ -484,37 +488,67 @@ export default function Home() {
               <span className="section-label">YOUR PEOPLE</span>
               <div className="population-number">
                 <Users size={25} />
-                <strong>{game.population}</strong>
-                <span>/ {housing(game)} capacity</span>
+                <strong title={game.population.toLocaleString("en")}>{fmt(game.population)}</strong>
+                <span>/ {fmt(housing(game))} capacity</span>
               </div>
             </div>
             <div className="work-count">
-              <strong>{game.population - idle}</strong>
+              <strong>{fmt(game.population - idle)}</strong>
               <span>assigned</span>
             </div>
             <div className="work-count idle">
-              <strong>{idle}</strong>
+              <strong>{fmt(idle)}</strong>
               <span>unassigned</span>
             </div>
             <div className="work-count">
               <strong>
                 {game.population >= housing(game)
                   ? 'At capacity'
-                  : `${fmt(game.stock.food)} / ${workerCost(game)} food`}
+                  : `${fmt(game.stock.food)} / ${fmt(workerCost(game))} food`}
               </strong>
               <span>
                 {game.settings?.autoGrowth === false
                   ? 'growth paused'
-                  : 'next person · automatic'}
+                  : growthHeld&&game.population<housing(game)?'Grow more food for a 20% buffer':batch>1?'Next '+fmt(batch)+' people':'next person · automatic'}
               </span>
             </div>
           </div>
           <div className="notice" role="status">
             <span>✦</span>
             {game.paused
-              ? 'Time is paused. Assign people to Hunter or Gatherer, then press the play button above to begin.'
+              ? game.tech.length?'Time is paused. Resume to continue production.':'Time is paused. Assign people to Hunter or Gatherer, then press the play button above to begin.'
               : notice}
           </div>
+          {(['mars','stars'] as const).map(world=>{
+            const c=game[world];
+            if(!c)return null;
+            const rate=colonyRates(c);
+            const edit=(change:(old:Colony)=>Colony)=>act(g=>g[world]?{...g,[world]:change(g[world]!)}:g);
+            const labels={solar:'Solar power',ice:'Ice extraction',oxygen:'Oxygen',crops:'Greenhouses',construction:'Habitats',science:'Research'};
+            return <details className="public-works" key={world}>
+              <summary>{world==='mars'?'Mars':'New Sun'} · {c.people.toLocaleString('en')} settlers · {rate.independent?'Self-sufficient':c.imports?'Supply route on':'Needs attention'}</summary>
+              <p>Earth continues working. Supply power first, then extract ice for oxygen and crops. Empty reserves pause construction and research. Reassign settlers to recover.</p>
+              <div className="colony-stats">
+                <div><strong>Power</strong> {fmt(rate.power*100)}%<progress max={1} value={rate.power}/></div>
+                {(['water','air','food'] as const).map(k=><div key={k}><strong>{k}</strong> {fmt(c[k])} · {rate[k]>=0?'+':''}{rate[k].toFixed(2)}/s
+                  <progress max={10*c.people} value={c[k]}/></div>)}
+              </div>
+              <p>Local rates exclude imports. {availableCrew(c)} unassigned · {Math.floor(c.habitats)} habitats · {fmt(c.research)} research</p>
+              <div className="colony-crew">{tasks.map(k=><label key={k}>
+                {labels[k]} <input type="number" min={0} max={availableCrew(c)+c.crew[k]} value={c.crew[k]}
+                  onChange={e=>{const n=Number(e.currentTarget.value);edit(old=>changeCrew(old,k,n))}}/>
+              </label>)}</div>
+              <p>Each habitat houses five more settlers. A balanced colony can grow every 20 seconds. Every 1,000 research adds 100% of base computation on Earth, up to 400%.</p>
+              <p>{c.terraformed?'Terraforming active · Half the water and oxygen upkeep.':c.shielded?'Radiation shielding active · Base power demand halved.':'Develop the settlement by building habitats and researching.'}</p>
+              {!c.terraformed&&<button disabled={developColony(c)===c} onClick={()=>edit(developColony)}>
+                {c.shielded?'Terraform · 10 habitats and 250 research':'Build radiation shields · 3 habitats and 50 research'}
+              </button>}
+              {world==='mars'&&<>
+                <label><input type="checkbox" checked={c.imports} onChange={()=>edit(old=>({...old,imports:!old.imports}))}/> Import supplies · up to 0.08 orbital cargo/s for 2 water, air and food per second</label>
+                <p>Self-sufficiency · {Math.min(300,Math.floor(game.activity?.independence||0))} / 300 seconds. Switch off imports and maintain full power and non-negative local rates.</p>
+              </>}
+            </details>
+          })}
           {game.tech.includes('agriculture') && (
             <details className="public-works">
               <summary>Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'} · {availableWorks(game).length} available</summary>
@@ -551,7 +585,7 @@ export default function Home() {
                 {(['from','to'] as const).map((key,i)=><label key={key}>{i?'Import':'Export'} <select name={key} defaultValue={game.trade?.[key]||tradeGoods[i]}>
                   {tradeGoods.map(k=><option key={k} value={k}>{resources[k].name}</option>)}
                 </select></label>)}
-                <label>Keep in reserve <input type="number" name="reserve" min="0" max="1000000" defaultValue={game.trade?.reserve??100}/></label>
+                <label>Keep in reserve <input type="number" name="reserve" min="0" max="100000000000" defaultValue={game.trade?.reserve??100}/></label>
                 <button type="submit">Set trade route</button>
                 {game.trade&&<button type="button" onClick={()=>act(g=>({...g,trade:undefined}))}>Stop trading</button>}
               </form>}
@@ -562,6 +596,7 @@ export default function Home() {
                     {game.work===w.id?'Pause':game.delivered?.[w.id]?'Resume':'Start'} · {w.name}
                   </button>
                   <p>{w.effect}</p>
+                  {['outpost','ark'].includes(w.id)&&<p>Departure needs 100 idle residents and at least 105 people on Earth. Assigned workers stay home. {fmt(idle)} available.</p>}
                   {Object.entries(w.cost).map(([k,amount])=>{
                     const paid=game.delivered?.[w.id]?.[k]||0;
                     return <div key={k}><progress value={paid} max={amount} aria-label={resources[k].name}/> {resources[k].name} {fmt(paid)} / {amount}</div>
@@ -697,6 +732,9 @@ export default function Home() {
                             ...(t.find||[]).map(id=>compendium.find(x=>x.id===id)?.name),
                             recipe(t.milestones),
                             ...Object.entries(t.activity||{}).map(([id,v])=>
+                              id==='surplusTime'?v+' seconds with food reserves':
+                              id==='powerTime'?v+' seconds with stored power':
+                              id==='independence'?v+' seconds of self-sufficiency':
                               id==='goatgrowth' ? v+' goats raised' :
                               ((jobs.find(j=>j.id===id.replace(/Team$/,''))?.name||'Goat care')+(id.endsWith('Team')?' team':''))+' · '+v+' seconds of practice')
                           ].filter(Boolean).join(' · ') || 'Discovered through exploration'}
@@ -717,8 +755,8 @@ export default function Home() {
         </section>
       </main>
       <footer>
-        CIV IDLE <span>From camp to orbit.</span>
-        <span>Modern campaign preview · Local autosave · 8h offline progress</span>
+        CIV IDLE <span>From camp to the stars.</span>
+        <span>Interstellar campaign preview · Local autosave · 8h offline progress</span>
       </footer>
     </div>
   );

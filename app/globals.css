@@ -1533,3 +1533,10 @@ footer > span:last-child {
 }
 .policy input[type=number] {width:6em}
 .policy button:hover,.industry-folds button:hover {border-color:#aec9ac}
+.heading .experiment {color:#e1c383;font-size:14px}
+.colony-stats,.colony-crew {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.colony-stats div {padding:10px;background:#112022;border-radius:9px;font-size:13px}
+.colony-stats strong {display:block;text-transform:capitalize;color:#b8d5c6}
+.colony-stats progress {display:block;margin-top:8px;width:100%}
+.colony-crew input {background:#102022;border:1px solid #536e65;border-radius:6px;padding:6px;color:#e0eae2;width:100%}
+.policy select {max-width:100%}
