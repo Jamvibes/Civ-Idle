@@ -74,3 +74,13 @@ The campaign has 13 chapters and 84 technologies. The original circles, passive 
 - Build a spaceport and launch a crewed capsule to complete Earth. Fuel engineers and flight crews supply the Mars expedition. The expedition and the generation ship each depart with 100 idle residents from Earth. Keep five more people at home.
 - Allocate local workers on Mars. Solar power runs ice extraction, oxygen and greenhouses. Empty reserves pause research and construction. Imports cost orbital cargo. Accumulate five minutes of self-sufficiency with imports off to unlock the generation ship. Habitats and research enable shielding and terraforming. The second colony operates independently. Research from both worlds boosts computation on Earth.
 - Progress continues for up to eight hours away, including construction, trade and colony production. Existing save fields are preserved. Older saves initialise new resources at zero. Living standards and new Earth population needs are excluded.
+
+## Scouting update
+
+Opening goals track lifetime production and practice. Spending supplies leaves progress intact. Discoveries are listed newest first, with timestamps for discoveries made after this update.
+
+Tracking or 100 gatherer worker-seconds opens scouting. Each one-time route needs two idle residents and provisions. Natural exploration continues. A survey guarantees its find and adds a permanent bonus even if the find was already known. The river unlocks a clay survey. Scouts remain part of the population and cannot be reassigned until they return. Early recall spends the provisions.
+
+Public works shows the average percentage delivered across required materials. Low supply identifies materials that would miss the next second of deliveries. Reserve one non-food input to take its normal delivery before competing jobs. Changing projects clears the reservation and keeps deliveries.
+
+Reopening an active save after a minute shows the simulated duration, largest stock changes, new discoveries and construction progress. Paused saves remain paused.

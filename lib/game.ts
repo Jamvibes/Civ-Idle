@@ -1,4 +1,8 @@
 export type Game = {
+  surveyed?:string[];
+  trip?:{id:string;left:number};
+  priority?:string;
+  milestones?:Record<string,number>;
   methods?:Record<string,string>;
   mars?:Colony;
   stars?:Colony;
@@ -480,6 +484,44 @@ export const compendium = [
     "job": "hunter"
   }
 ];
+// A route can be surveyed once. Natural finds remain available while scouts travel.
+export const routes = [
+  {id:'bend',name:'Follow the riverbed',find:'river',seconds:45,food:12,role:'fisher',bonus:.25},
+  {id:'grass',name:'Search the grasslands',find:'wheat',seconds:60,food:15,role:'farmer',bonus:.25},
+  {id:'bank',name:'Sample the riverbank',find:'claydeposit',seconds:75,food:20,role:'claydigger',bonus:.5},
+  {id:'reeds',name:'Explore the reed beds',find:'fibreplants',seconds:75,food:20,role:'fibrecollector',bonus:.5},
+  {id:'ridge',name:'Cross the high ridge',find:'wildgoats',seconds:120,food:35,role:'hunter',bonus:.25},
+];
+export function surveyRoutes(g:Game){
+  if(!g.tech.includes('tracking')&&(g.activity?.gatherer||0)<100)return [];
+  return routes.filter(r=>!g.surveyed?.includes(r.id)&&
+    (r.id!=='bank'||g.discoveries?.includes('river'))&&
+    (r.id!=='ridge'||g.tech.includes('agriculture')));
+}
+export const idlePeople=(g:Game)=>g.population-(g.trip?2:0)-Object.values(g.workers).reduce((a,b)=>a+b,0);
+export function sendScouts(g:Game,id:string):Game{
+  const route=surveyRoutes(g).find(r=>r.id===id);
+  if(!route||g.trip||idlePeople(g)<2||g.stock.food<route.food)return g;
+  return {...g,stock:{...g.stock,food:g.stock.food-route.food},trip:{id,left:route.seconds}};
+}
+function surveyStep(g:Game,dt:number){
+  if(!g.trip)return;
+  g.trip.left-=dt;
+  if(g.trip.left>1e-8)return;
+  const route=routes.find(r=>r.id===g.trip!.id)!;
+  g.discoveries??=[];
+  if(!g.discoveries.includes(route.find))g.discoveries.push(route.find);
+  (g.surveyed??=[]).push(route.id);
+  delete g.trip;
+}
+function validSurvey(g:Game){
+  if(g.surveyed!==undefined&&(!Array.isArray(g.surveyed)||new Set(g.surveyed).size!==g.surveyed.length||
+    !g.surveyed.every(id=>routes.some(r=>r.id===id))))return false;
+  if(g.trip===undefined)return true;
+  return !!g.trip&&Number.isFinite(g.trip.left)&&g.trip.left>0&&
+    surveyRoutes(g).some(r=>r.id===g.trip!.id&&g.trip!.left<=r.seconds);
+}
+
 export function farmingReady(g: Game) {
   const found = new Set(g.discoveries || []);
   return (
@@ -1358,8 +1400,51 @@ export function availableWorks(g:Game) {
 }
 export function chooseWork(g:Game,id:string) {
   if(id && !availableWorks(g).some(w=>w.id===id))return g;
-  return {...g,work:id};
+  return {...g,work:id,priority:undefined};
 }
+export function prioritize(g:Game,key:string):Game{
+  const work=works.find(w=>w.id===g.work);
+  if(!key)return {...g,priority:undefined};
+  if(!work||key==='food'||!Object.hasOwn(work.cost,key))return g;
+  return {...g,priority:key};
+}
+
+// Reserve up to one normal delivery before other consumers can take it.
+// Stock and fresh production share the same per-tick allowance.
+function reserveForWork(g:Game,dt:number){
+  const key=g.priority;
+  const work=key&&works.find(w=>w.id===g.work);
+  if(!key||!work)return;
+  const total=work.cost[key];
+  const paid=((g.delivered??={})[work.id]??={});
+  let allowance=Math.min(total-(paid[key]||0),total*dt/180);
+  const take=()=>{
+    const amount=Math.min(g.stock[key],allowance);
+    g.stock[key]-=amount;
+    allowance-=amount;
+    paid[key]=Math.min(total,(paid[key]||0)+amount);
+  };
+  take();
+  return (k:string)=>{if(k===key&&allowance>0)take()};
+}
+export function workStatus(g:Game){
+  const w=works.find(w=>w.id===g.work);
+  if(!w)return;
+  const n=structuredClone(g);
+  n.paused=false;
+  step(n,1);
+  const short:string[]=[];
+  let fraction=0;
+  const costs=Object.entries(w.cost);
+  for(const [k,total] of costs){
+    const now=g.delivered?.[w.id]?.[k]||0;
+    const next=n.delivered?.[w.id]?.[k]||0;
+    fraction+=now/total;
+    if(next-now+1e-7<Math.min(total-now,total/180))short.push(k);
+  }
+  return {percent:Math.floor(100*fraction/costs.length+1e-7),short};
+}
+
 // Deliver each material independently over at least three minutes.
 // Switching projects preserves all prior deliveries.
 function deliver(g:Game,dt:number) {
@@ -1371,14 +1456,14 @@ function deliver(g:Game,dt:number) {
   let complete=true;
   for(const [k,total] of Object.entries(work.cost)){
     const prior=paid[k]||0;
-    const amount=Math.min(g.stock[k],total-prior,total*dt/180);
+    const amount=k===g.priority?0:Math.min(g.stock[k],total-prior,total*dt/180);
     g.stock[k]-=amount;
     paid[k]=Math.min(total,prior+amount);
     if(paid[k]<total-1e-7)complete=false;
   }
   if(complete){
     if(work.id==='outpost'||work.id==='ark'){
-      let free=g.population-Object.values(g.workers).reduce((a,b)=>a+b,0);
+      let free=idlePeople(g);
       if(free<100&&g.fallback&&g.loan){
         const release=Math.min(100-free,g.loan,g.workers[g.fallback]||0);
         if(release){g.workers[g.fallback]-=release;g.loan-=release;free+=release}
@@ -1388,6 +1473,7 @@ function deliver(g:Game,dt:number) {
     }
     (g.completed??=[]).push(work.id);
     g.work='';
+    delete g.priority;
   }
 }
 export const methods:{id:string;role:string;name:string;requires:string;input:Record<string,number>;extra:number}[]=[
@@ -1484,6 +1570,54 @@ function validColony(c:Colony){
     (c.terraformed===undefined||typeof c.terraformed==='boolean')&&whole(c.people)&&c.people>=100&&c.people<=10000&&tasks.every(k=>whole(c.crew[k]))&&availableCrew(c)>=0&&
     [c.water,c.air,c.food,c.habitats,c.research].every(v=>Number.isFinite(v)&&v>=0)&&typeof c.imports==='boolean';
 }
+export function currentTask(g:Game){
+  const tasks:[string,string][]=[
+    ['seeds','Gather wild grain and look for fresh water.'],
+    ['agriculture','Keep gathering to cultivate the first fields.'],
+    ['fire','Collect wood and stone to learn to control fire.'],
+    ['clayworking',found(g,'river')?'Hunt near the river or scout the riverbank for clay.':'Hunt for a river or send scouts to follow the riverbed.'],
+    ['pottery','Assign a clay digger to supply the first potters.'],
+    ['stonepoints','Collect stone to shape your first blades.'],
+    ['knives','Hunt for hides to learn hide preparation.'],
+    ['clothing','Have hide workers prepare hides for clothing.'],
+    ['community','Keep potters supplied with heat and clay, and leather workers with prepared hides.'],
+    ['stoneaxes','Keep a wood gatherer working and collect stone.'],
+    ['prospecting','Keep collecting stone to identify ores.'],
+    ['pits','Supply a hearth keeper with wood to experiment with charcoal.'],
+    ['smelting','Supply a miner and a charcoal burner to start smelting.'],
+    ['selection','Work the fields to select better seed.'],
+    ['irrigation',found(g,'river')?'Gather clay and keep farmers working to irrigate fields.':'Hunt for a river or send scouts to follow the riverbed.'],
+    ['tinwashing','Keep miners and copper smelters working to discover new metals.'],
+    ['casting','Wash tin and smelt copper for bronze casting.'],
+    ['preservation','Make jars and practise farming to preserve grain.'],
+    ['writing','Cast bronze and fire pottery to develop writing.'],
+    ['stewards','Assign scribes and complete the Hall of records under Public works.'],
+    ['bronzeBlades','Keep casting bronze to improve farm tools.'],
+    ['city',built(g,'granary')?'Complete the Civic square and grow your settlement.':'Build a Village granary to supply the Civic square.'],
+  ];
+  if(g.tech.includes('city'))return;
+  const next=tasks.find(([id])=>!g.tech.includes(id));
+  if(!next)return;
+  const [id,text]=next;
+  const tech=technologies.find(t=>t.id===id)!;
+  const goals:{label:string;value:number;target:number}[]=[];
+  function add(label:string,value:number,target:number){
+    goals.push({label,value:Math.min(target,Math.floor(value)),target});
+  }
+  if(id==='seeds'){
+    for(const group of ['Wild grains','Fresh water']){
+      add(group,Number(compendium.some(e=>e.group===group&&found(g,e.id))),1);
+    }
+  }
+  if(id==='clayworking'||id==='irrigation')add('River',Number(found(g,'river')),1);
+  if(id==='clayworking')add('Clay deposit',Number(found(g,'claydeposit')),1);
+  for(const [k,n] of Object.entries(tech.milestones))add(resources[k]?.name||k,discoveryProgress(g,k),n);
+  for(const [k,n] of Object.entries(tech.activity||{}))add((jobs.find(j=>j.id===k)?.name||k)+' · worker-seconds',g.activity?.[k]||0,n);
+  if(tech.minPeople)add('Residents',g.population,tech.minPeople);
+  if(tech.project)add(works.find(w=>w.id===tech.project)!.name,Number(built(g,tech.project)),1);
+  return {text,goals};
+}
+
 export function nextGoal(g:Game){
   const has=(id:string)=>g.tech.includes(id);
   if(has('stars'))return 'Interstellar settlement founded. Sustain both colonies and keep developing Earth.';
@@ -1507,17 +1641,7 @@ export function nextGoal(g:Game){
   if(has('transport'))return 'Produce 100 freight and 300 tablets. Build roads to organise trade and accounting.';
   if(has('ironworking'))return 'Make 60 iron and collect 500 timber to build carts.';
   if(has('city'))return 'Build a shaft furnace, cast 150 bronze and run three miners together for two productive minutes.';
-  if(has('stewards'))return !built(g,'granary')?'Build the granary to supply your civic square.':'Complete the civic square and reach 40 residents. Expand pottery storage if growth stalls.';
-  if(has('writing'))return 'Assign scribes, complete the hall of records and reach 25 residents.';
-  if(has('casting'))return 'Produce 20 bronze and 120 pottery. Practise farming and preserve grain in jars.';
-  if(has('tinwashing'))return 'Collect 25 tin and smelt 120 copper to learn bronze casting.';
-  if(has('smelting'))return 'Smelt 100 copper and practise mining for 1,200 worker-seconds. Farmers need river clay and seed selection for irrigation.';
-  if(has('pits'))return 'Produce 60 ore and 30 charcoal. Share timber between hearths and charcoal pits.';
-  if(has('prospecting'))return 'Gather 250 wood and run a fully fuelled hearth for 240 worker-seconds.';
-  if(has('community'))return 'Learn stone axes, collect 400 stone and practise stone collection for 600 worker-seconds.';
-  if(has('agriculture'))return 'Produce 35 pottery and 25 clothing to establish village traditions.';
-  if(has('seeds'))return 'Reach 600 gatherer worker-seconds to cultivate the first fields.';
-  return 'Hunt to find fresh water and gather wild grain. Experience belongs to the whole village.';
+  return currentTask(g)?.text||'Keep exploring the valley.';
 }
 
 export type Order={count:number;percent?:boolean;ceiling?:number;minimum?:number};
@@ -1534,7 +1658,7 @@ function planLabour(g:Game){
   if(!g.tech.includes('census')||(!g.orders&&!g.planning&&!g.fallback))return;
   const targets=new Map<string,number>();
   const visible=visibleConcepts(g);
-  let free=g.population-Object.values(g.workers).reduce((a,b)=>a+b,0);
+  let free=idlePeople(g);
   // Reclaim only the workers temporarily lent to the fallback profession.
   if(g.loan&&g.fallback){
     const n=Math.min(g.loan,g.workers[g.fallback]||0);
@@ -1708,7 +1832,11 @@ export function validSave(value: unknown): value is Game {
     ) &&
     Array.isArray(g.tech) &&
     g.tech.every((t) => technologies.some((x) => x.id === t)) &&
-    new Set(g.tech).size === g.tech.length && validPolicy(g) &&
+    new Set(g.tech).size === g.tech.length && validPolicy(g) && validSurvey(g) &&
+    (g.milestones===undefined||!!g.milestones&&typeof g.milestones==='object'&&!Array.isArray(g.milestones)&&
+      Object.entries(g.milestones).every(([k,v])=>g.tech.includes(k)&&count(v)&&v<=g.time)) &&
+    (g.priority===undefined||typeof g.priority==='string'&&g.priority!=='food'&&
+      works.some(w=>w.id===g.work&&Object.hasOwn(w.cost,g.priority!))) &&
     (g.work===undefined || g.work==='' || availableWorks(g).some(w=>w.id===g.work)) &&
     (g.preferred===undefined || g.preferred==='' || (g.tech.includes('stewards') &&
        jobs.some(j=>j.id===g.preferred && unlocked(g,j.tech)))) &&
@@ -1719,7 +1847,7 @@ export function validSave(value: unknown): value is Game {
         Number.isInteger(n) &&
         (retiredJobs.has(id) || jobs.some((j) => j.id === id && unlocked(g, j.tech))),
     ) &&
-    Object.values(g.workers).reduce((a, b) => a + b, 0) <= g.population
+    idlePeople(g)>=0
   );
 }
 export const unlocked = (g: Game, t?: string) =>
@@ -1767,7 +1895,7 @@ export function assign(g: Game, id: string, delta: number) {
     return g;
   const n = g.workers[id] || 0;
   const free =
-    g.population - Object.values(g.workers).reduce((a, b) => a + b, 0);
+    idlePeople(g);
   if (n + delta < 0 || delta > free) return g;
   return { ...g, workers: { ...g.workers, [id]: n + delta } };
 }
@@ -1807,7 +1935,10 @@ function discover(g: Game) {
         ([k, v]) => discoveryProgress(g, k) >= v,
       )
     )
+    {
       g.tech.push(t.id);
+      (g.milestones??={})[t.id]=g.time;
+    }
 }
 export function build(g: Game, k: 'home' | 'warehouse') {
   const n = structuredClone(g);
@@ -1860,6 +1991,9 @@ function regenerate(g: Game, dt: number, woodActive: boolean) {
 
 export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   const entries: [string,number][] = [];
+  if(g.surveyed?.length)for(const route of routes){
+    if(route.role===id&&g.surveyed.includes(route.id))entries.push([route.name,route.bonus]);
+  }
   const method=methodFor(g,id);
   if(method) entries.push([method.name,method.extra]);
   if(id==='knapper'&&built(g,'cathedral'))entries.push(['Cathedral workshops',1]);
@@ -2048,6 +2182,7 @@ function step(
   blocked?: string[],
   outputLog?: Record<string,number>,
 ) {
+  const reserve=reserveForWork(g,dt);
   const animals = herdActivity(g, dt);
   if (g.tech.includes('animalkeeping')) {
     g.herd ??= {
@@ -2140,6 +2275,7 @@ function step(
         continue;
       }
       g.stock[k] = Math.min(capacity(g, k), (g.stock[k] || 0) + output);
+      reserve?.(k);
       if (g.produced) g.produced[k] = (g.produced[k] || 0) + output;
     }
   }
@@ -2186,13 +2322,16 @@ function step(
     g.stock.energy=Math.min(capacity(g,'energy'),g.stock.energy+.6*dt);
     if(g.produced)g.produced.energy=(g.produced.energy||0)+.6*dt;
   }
+  reserve?.('energy');
   exchange(g,dt);
+  if(g.trade)reserve?.(g.trade.to);
   deliver(g,dt);
   g.activity??={};
   if(knows(g,'preservation')&&g.stock.food>=250)g.activity.surplusTime=(g.activity.surplusTime||0)+dt;
   if(knows(g,'electricity')&&g.stock.energy>=500)g.activity.powerTime=(g.activity.powerTime||0)+dt;
   if(g.mars)colonyStep(g,g.mars,dt,true);
   if(g.stars)colonyStep(g,g.stars,dt,false);
+  surveyStep(g,dt);
   g.time += dt;
   discover(g);
   if(knows(g,'mars'))g.mars??=newColony();
@@ -2308,7 +2447,7 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
     if (visible.has(node)) needs.push({ node, message });
   };
   const idle =
-    g.population - Object.values(g.workers).reduce((a, b) => a + b, 0);
+    idlePeople(g);
   if (idle > 0)
     add(
       'population',

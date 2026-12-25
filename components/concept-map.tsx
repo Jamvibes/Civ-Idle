@@ -20,7 +20,7 @@ import {
   resources,
   technologies,
   unlocked,
-  visibleConcepts, teamSize, setOrder, methods, chooseMethod, methodFor, growthBatch,
+  idlePeople, visibleConcepts, teamSize, setOrder, methods, chooseMethod, methodFor, growthBatch,
   waitingForFood,
   assign,
   capacity,
@@ -147,7 +147,7 @@ export default function ConceptMap({
   };
   const savePosition = (id: string, x: number, y: number) => moveNodes(id, x, y, true);
   const free =
-    game.population - Object.values(game.workers).reduce((a, b) => a + b, 0);
+    idlePeople(game);
   const job = jobs.find((j) => j.id === selected);
   const resource = selected ? resources[selected] : undefined;
   const heat = heatSupply(game);

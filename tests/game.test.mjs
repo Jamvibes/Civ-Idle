@@ -926,3 +926,86 @@ test('cargo support spends Earth cargo and cannot earn independence',()=>{
  assert.ok(n.mars.food>200&&n.stock.cargo<27&&!n.activity.independence)
  assert.ok(!validSave({...n,mars:{...n.mars,food:-1}}))
 })
+
+import {surveyRoutes,sendScouts,idlePeople,prioritize,workStatus} from '../lib/game.ts'
+
+test('surveying needs experience, two idle residents and provisions',()=>{
+ const g=stable();g.stock.food=50
+ assert.deepEqual(surveyRoutes(g),[])
+ assert.equal(sendScouts(g,'bend'),g)
+ g.tech=['tracking'];g.workers={hunter:4}
+ assert.equal(sendScouts(g,'bend'),g)
+ g.workers.hunter=3
+ assert.equal(sendScouts(g,'bank'),g)
+ const n=sendScouts(g,'bend')
+ assert.equal(n.stock.food,38)
+ assert.equal(idlePeople(n),0)
+ assert.equal(assign(n,'hunter',1),n)
+ assert.equal(sendScouts(n,'grass'),n)
+ assert.equal(advance({...n,paused:true},60).trip.left,45)
+ assert.ok(validSave(n))
+ assert.ok(!validSave({...n,workers:{hunter:4}}))
+ assert.ok(!validSave({...n,trip:{id:'bend',left:-1}}))
+})
+test('scouts return offline and guarantee clay without random exploration',()=>{
+ const g=stable();g.tech=['tracking'];g.stock.food=100
+ let n=advance(sendScouts(g,'bend'),45)
+ assert.ok(n.discoveries.includes('river'))
+ assert.equal(idlePeople(n),5)
+ assert.equal(sendScouts(n,'bend'),n)
+ const trip=sendScouts(n,'bank')
+ n=advance(JSON.parse(JSON.stringify(advance(trip,30))),45)
+ assert.deepEqual(n,advance(trip,75))
+ assert.ok(n.tech.includes('clayworking'))
+ assert.equal(n.milestones.clayworking,120)
+ assert.deepEqual(n.surveyed,['bend','bank'])
+ assert.ok(validSave(n))
+})
+test('staffing orders cannot borrow travelling workers or double count a find',()=>{
+ const g=stable();g.tech=['tracking','census'];g.stock.food=50;g.discoveries=['river']
+ const n=advance(sendScouts(setOrder(g,'hunter',{count:5}),'bend'),44)
+ assert.equal(n.workers.hunter,3)
+ assert.equal(idlePeople(n),0)
+ const back=advance(n,6)
+ assert.equal(back.workers.hunter,5)
+ assert.equal(back.discoveries.filter(k=>k==='river').length,1)
+ assert.ok(validSave(back))
+})
+test('a reservation diverts timber before burning, with a single delivery limit',()=>{
+ const g=stable();g.tech=['fire','agriculture'];g.stock.wood=.5;g.stock.stone=100
+ g.workers={hunter:2,hearthkeeper:1,woodcutter:1};g.work='granary'
+ const copy=structuredClone(g)
+ assert.deepEqual(workStatus(g).short,['wood'])
+ assert.deepEqual(g,copy)
+ const p=prioritize(g,'wood')
+ assert.deepEqual(workStatus(p).short,[])
+ const n=advance(p,1)
+ assert.equal(n.delivered.granary.wood,120/180)
+ assert.equal(advance(g,1).delivered.granary.wood,.5)
+ assert.ok(validSave(n))
+ assert.ok(!validSave({...n,priority:'coal'}))
+ assert.equal(chooseWork(n,'').priority,undefined)
+ assert.equal(prioritize(n,'food'),n)
+})
+test('priority completes offline and clears without charging twice',()=>{
+ const g=stable();g.tech=['agriculture'];g.stock.wood=200;g.stock.stone=100;g.work='granary'
+ const n=advance(prioritize(g,'wood'),180)
+ assert.equal(n.priority,undefined)
+ assert.ok(n.completed.includes('granary'))
+ assert.ok(Math.abs(n.stock.wood-80)<1e-8)
+ assert.ok(validSave(n))
+})
+
+import {currentTask,nextGoal} from '../lib/game.ts'
+test('opening guidance tracks practice, finds and lifetime production after spending',()=>{
+ const g=stable();g.discoveries=['wheat'];g.activity={gatherer:125}
+ assert.deepEqual(currentTask(g).goals.map(i=>i.value),[1,0,125])
+ g.tech=['seeds','agriculture'];g.produced.wood=35;g.stock.wood=0
+ assert.deepEqual(currentTask(g).goals.map(i=>i.value),[25,0])
+ g.tech.push('fire')
+ assert.match(nextGoal(g),/riverbed/)
+ g.discoveries.push('river')
+ assert.match(nextGoal(g),/riverbank/)
+ g.tech.push('city')
+ assert.equal(currentTask(g),undefined)
+})
