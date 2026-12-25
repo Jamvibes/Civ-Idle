@@ -15,12 +15,24 @@ test('standalone controller actions, settings, saves, and all five panels',async
  const run=code=>vm.runInContext(code,context)
  run(code.replace('let s=world()', 'let s=world(1)').replace(/^export /gm,''))
  const act=a=>run('action('+JSON.stringify(a)+')')
- assert.match(nodes.panel.innerHTML,/Use shelter plan/)
- await act('plus:hunter');await act('minus:hunter')
- await act('settle');await act('pause')
- run('prev-=300000;tick()')
- assert.match(nodes.inside.innerHTML,/Population/)
- await act('close');await act('tab:Workforce');await act('auto')
+ assert.doesNotMatch(nodes.panel.innerHTML,/Use shelter plan/)
+ assert.match(nodes.panel.innerHTML,/width:108px;height:108px/)
+ assert.doesNotMatch(nodes.detail.innerHTML,/Priority target/)
+ await act('tab:Workforce');await act('auto')
+ assert.equal(run('current().auto'),false)
+ assert.doesNotMatch(nodes.panel.innerHTML,/Automatic staffing|Target/)
+ for(const k of ['hunter','hunter','gatherer','gatherer','gatherer'])await act('plus:'+k)
+ await act('pause')
+ for(const [seconds,roles] of [[60,['knapper','woodcutter']],[10,['toolmaker']],[10,['hideworker','shelterbuilder']],[220,['hearthkeeper','claydigger']],[40,['potter']],[60,['scribe']],[360,[]]]){
+  run('prev-='+seconds*1000+';tick()')
+  if(seconds>=60){assert.match(nodes.inside.innerHTML,/Population/);await act('close')}
+  for(const id of roles){
+   assert.match(nodes.panel.innerHTML,new RegExp('plus:'+id))
+   await act('plus:'+id)
+  }
+ }
+ assert.match(nodes.panel.innerHTML,/Automatic staffing/)
+ await act('auto');assert.match(nodes.panel.innerHTML,/Target/)
  run('prev-=3600000;tick()')
  await act('close');await act('tab:Chronicle')
  assert.match(nodes.panel.innerHTML,/River navigation/)

@@ -38,34 +38,36 @@ function controls(g,id){
  return '<div class="controls">'+btn('minus:'+id,'−',!n)+'<b>'+n+'</b>'+btn('plus:'+id,'+',free(g)<1)+'</div>'
 }
 function planControls(g,j){
+ if(!has(g,'stewards')||!g.auto)return ''
  const id=j.id,k=keys(j.output)[0]
  return line('Priority target',btn('target:'+id,g.orders[id]??'Set'))+
  (has(g,'writing')&&resources[k]?line('Stop at '+label(k),btn('limit:'+k,g.limits[k]||'Off')):'')
 }
 function mapView(g,list,r){
  const narrow=innerWidth<731,dx=narrow?143:Math.min(220,Math.max(158,(innerWidth*.54-165)/2))
+ const size=(narrow?108:124)+(s.large?16:0),radius=size/2
  const shown=list.filter(j=>!collapsed.has(j.group))
  const opening=list.length===2
- const points={population:[narrow?88:dx+14,15],food:[narrow?88:dx+14,216]}
- if(opening){points.hunter=[12,115];points.gatherer=[narrow?166:dx*2+16,115]}
+ const points={population:[narrow?88:dx+14,15],food:[narrow?88:dx+14,2*size+34]}
+ if(opening){points.hunter=[12,size+24];points.gatherer=[narrow?166:dx*2+16,size+24]}
  else{
    const cols=narrow?2:3
    let i=0
-   for(const j of shown){points[j.id]=[12+i%cols*dx,115+Math.floor(i/cols)*107];i++}
+   for(const j of shown){points[j.id]=[12+i%cols*dx,15+(1+Math.floor(i/cols))*(size+24)];i++}
    points.food=[12,15];points.population=[dx+12,15]
  }
  for(const k of keys(points)){
    const p=g.nodePositions?.[k]
    if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y))points[k]=[Math.min(2400,Math.max(0,p.x)),Math.min(2400,Math.max(0,p.y))]
  }
- const width=Math.max(...Object.values(points).map(p=>p[0]))+(narrow?130:150)
- const height=Math.max(...Object.values(points).map(p=>p[1]))+96
+ const width=Math.max(...Object.values(points).map(p=>p[0]))+size+14
+ const height=Math.max(...Object.values(points).map(p=>p[1]))+size+16
  let links=''
  function connect(a,b,rate){
    if(!points[a]||!points[b])return
-   const [x,y]=points[a],[u,v]=points[b],cx=narrow?56:65
+   const [x,y]=points[a],[u,v]=points[b],cx=radius
    const lit=a===selected||b===selected
-   links+='<path d="M'+(x+cx)+' '+(y+35)+' Q'+(x+cx)+' '+(v+35)+' '+(u+cx)+' '+(v+35)+'" fill="none" stroke="'+(lit?'#a87534':'#71978a')+'" opacity="'+(lit?1:.48)+'" stroke-width="'+(rate?Math.min(5,1.6+rate):1.5)+'" class="'+(rate&&!s.paused?'flow':'')+'"/>'
+   links+='<path d="M'+(x+cx)+' '+(y+radius)+' Q'+(x+cx)+' '+(v+radius)+' '+(u+cx)+' '+(v+radius)+'" fill="none" stroke="'+(lit?'#a87534':'#71978a')+'" opacity="'+(lit?1:.48)+'" stroke-width="'+(rate?Math.min(5,1.6+rate):1.5)+'" class="'+(rate&&!s.paused?'flow':'')+'"/>'
  }
  connect('food','population',g.population*.15)
  for(const j of shown){
@@ -79,16 +81,27 @@ function mapView(g,list,r){
    if(j.id==='potter')connect('hearthkeeper',j.id,n)
    if(j.id==='animalkeeper')connect('enclosurebuilder',j.id,n)
  }
+ const icons={
+  population:'M5 20v-2a7 7 0 0 1 14 0v2 M8 6a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+  hunter:'M3 21 21 3m-6 0h6v6M4 5Q20 4 19 20L4 5Z',
+  gatherer:'M12 21V10M12 15Q3 16 3 7q9 0 9 8Zm0-4q0-8 9-8 0 8-9 8Z',
+  food:'M2 11h20q-2 9-10 9T2 11Zm5-3V5m5 3V2m5 6V5',
+  craft:'M4 19 15 8m-5-4 4-2 8 8-4 4-8-10Z',
+  gather:'M3 19 8 5l5-2 8 16H3Zm5-14 4 9 5-3'
+ }
  const nodes=keys(points).map(k=>{
    const [x,y]=points[k],j=job(k)
    const text=j?j.name:k==='food'?'Food':'Population'
    const sub=j?(g.workers[k]||0)+' working'+(r.blocked.includes(k)?' · short':''):k==='food'?fmt(g.stock.food)+' stored':g.population+' / '+housing(g)
-   return '<button data-act="node:'+k+'" data-node="'+k+'" style="left:'+x+'px;top:'+y+'px" class="node '+(!j?'pool ':'')+(selected===k?'on ':'')+(r.blocked.includes(k)?'blocked':'')+'">'+text+'<span>'+sub+'</span></button>'
+   const icon='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="'+(icons[k]||icons[j?.group]||icons.craft)+'" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>'
+   const fill=k==='food'?Math.min(100,100*g.stock.food/(workerCost(g)+g.reserve)):0
+   return '<button data-act="node:'+k+'" data-node="'+k+'" style="--fill:'+fill+'%;width:'+size+'px;height:'+size+'px;left:'+x+'px;top:'+y+'px" class="node '+(!j?'pool ':'')+(selected===k?'on ':'')+(r.blocked.includes(k)?'blocked':'')+'">'+icon+'<strong>'+text+'</strong><span>'+sub+'</span></button>'
  }).join('')
  return '<div class="spread"><h2>Village web</h2>'+btn('resetMap','Arrange')+'</div><p class="dim">Select a role to assign people. Drag nodes to organise the web.</p>'+
  (list.length>5?'<div class="controls">'+['food','gather','craft'].map((group,i)=>btn('fold:'+group,(collapsed.has(group)?'＋ ':'− ')+['Food','Materials','Craft'][i]+' · '+list.filter(j=>j.group===group).reduce((a,j)=>a+(g.workers[j.id]||0),0))).join('')+'</div>':'')+
  '<div id="field"><div id="board" style="width:'+width+'px;height:'+height+'px"><svg width="'+width+'" height="'+height+'">'+links+'</svg>'+nodes+'</div></div>'+
- (g.time<1?card('<h3>Five people, one river</h3><p>Assign hunters and gatherers yourself, or use the shelter plan. It starts with two hunters and three gatherers, then assigns the next five settlers to tools and housing.</p>'+btn('settle','Use shelter plan',false,'primary')+' '+btn('pause',s.paused?'Begin':'Pause')):'')
+ (g.time<1?card('<h3>Five people, one river</h3><p>Select Hunter or Gatherer and use + to assign each person. Press Play when you’re ready. New arrivals wait for you to choose their work.</p>'):'')
+
 }
 function detail(g,r){
  const j=job(selected),rate=foodBalance(g)
@@ -111,9 +124,12 @@ function detail(g,r){
  '<hr><small>Village needs</small>'+issues(g).slice(0,4).map(t=>'<p>'+t+'</p>').join('')
 }
 function workforce(g,list,r){
- return '<h2>Workforce</h2><p>Targets fill from free people every five seconds, in the order you set them. Removing a worker lowers that role’s target. Set a ceiling to release workers once a stockpile fills.</p>'+
- (has(g,'council')?card(togg('auto','Council staffing',g.auto)+'<p>Fill essential roles and respond to food shortages. Explicit targets come first.</p>'+line('Protect food from growth',btn('reserve',g.reserve))):'')+
- list.map(j=>line(btn('node:'+j.id,j.name,false,r.blocked.includes(j.id)?'bad':'')+' <span class="dim">Target '+btn('target:'+j.id,g.orders[j.id]??'–')+'</span>',controls(g,j.id))).join('')
+ const discovered=has(g,'stewards'),enabled=discovered&&g.auto
+ return '<h2>Workforce</h2><p>'+(enabled?'Stewards fill targets every five seconds, then staff essential roles. Set a stock ceiling to release workers when supplies are full.':'Assign each person with + and −. New arrivals stay free until you give them work.')+'</p>'+
+ (discovered?card(togg('auto','Automatic staffing',enabled)+'<p>Village stewards can organise labour and respond to food shortages. Turn staffing off to keep your current assignments and manage new workers yourself.</p>'):'')+
+ (has(g,'council')?line('Protect food from growth',btn('reserve',g.reserve)):'')+
+ list.map(j=>line(btn('node:'+j.id,j.name,false,r.blocked.includes(j.id)?'bad':'')+(enabled?' <span class="dim">Target '+btn('target:'+j.id,g.orders[j.id]??'–')+'</span>':''),controls(g,j.id))).join('')
+
 }
 function works(g){
  const active=g.project
@@ -213,7 +229,8 @@ async function action(act){
  if(!loaded)return
  if(a==='pause'){s.paused=!s.paused;prev=Date.now();until=0}
  if(a==='tab'){view=k;el('panel').scrollTop=0}
- if(a==='settle'){settle(g);say('Shelter plan ready. Press Play to begin.')}
+ if(a==='auto'&&!has(g,'stewards'))return
+ if((['target','limit'].includes(a)||a==='set'&&['target','limit'].includes(k))&&(!g.auto||!has(g,'stewards')))return
  if(a==='node'){
   selected=k
   if(innerWidth<731)setTimeout(()=>el('detail').scrollIntoView({block:'start'}),0)
@@ -221,7 +238,7 @@ async function action(act){
  if(a==='resetMap'){g.nodePositions={};collapsed.clear()}
  if(a==='fold'){if(collapsed.has(k))collapsed.delete(k);else collapsed.add(k)}
  if(a==='minus'&&g.workers[k]){
-  g.workers[k]--;g.orders[k]=g.workers[k]
+  g.workers[k]--;if(g.auto&&has(g,'stewards'))g.orders[k]=g.workers[k]
  }
  if(a==='plus'&&free(g)>0)g.workers[k]=(g.workers[k]||0)+1
  if(a==='target')return numberBox('Staffing target · '+job(k).name,act,g.orders[k])
@@ -329,7 +346,8 @@ function tick(){
  if(dt>=60){report=summary(old,s,dt);showReport()}
  else{
   const g=current(),prior=old.towns[index]
-  if(g.done.length>prior.done.length)say('Completed · '+plans[g.done.at(-1)][0])
+  if(has(g,'stewards')&&!has(prior,'stewards'))say('Village stewards discovered · Enable automatic staffing in Workforce.')
+  else if(g.done.length>prior.done.length)say('Completed · '+plans[g.done.at(-1)][0])
   else if(g.tech.length>prior.tech.length)say('Discovered · '+technologies.find(t=>t.id===g.tech.at(-1)).name)
   else if(g.discoveries.length>prior.discoveries.length)say('Found · '+compendium.find(d=>d.id===g.discoveries.at(-1)).name)
  }

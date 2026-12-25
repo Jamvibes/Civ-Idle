@@ -10,9 +10,9 @@ The expansion stores a separate world in local storage under `threads.v2`. Deskt
 
 ## First campaign
 
-- Assign two hunters and three gatherers or use **Use shelter plan**. Press **Play**. The plan reserves the next five positions for stone, timber, tools, prepared hides and shelter construction.
+- Select the Hunter and Gatherer circles and assign your first five people by hand. Press **Play**. Give new arrivals jobs collecting stone and timber, making tools, preparing hides and building shelters.
 - Select a job to see its materials and priority target. Drag the village nodes or collapse branches. **Arrange** restores the default layout.
-- In **Workforce**, targets are minimum assignments filled in entry order. The council unlocks automatic staffing, a food reserve and later production ceilings through writing. Reducing an assignment adjusts its target. Switch off council staffing to release people without replacements.
+- The council unlocks food reserves. Discover record keeping and assign scribes. Once the village has reached 25 people and made 60 tablets, Village stewards unlocks optional automatic staffing in **Workforce**. Switch it on to fill targets in entry order and release workers at stock ceilings. Switch it off to resume manual assignments. New settlements start on manual staffing even when they inherit the discovery.
 - Check **Land** to see which work fits the environment. Extra workers have diminishing returns. A mastered profession confers a tradition. Explore with both starting professions even after farming appears.
 - Use **Projects** to direct resources. Stone tools stop production at a modest reserve. Increase the number of tool users or let construction draw from stores. The marketplace cycles between timber, stone and off. Each campsite maintains its own stock.
 - Train fishers and make spears, tablets and copper to develop navigation and build a harbour. Five free residents, 100 food and 50 timber can establish a settlement. Each new town inherits technology, its founding tradition and, after apprenticeships, some experience.
