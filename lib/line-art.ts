@@ -1,6 +1,10 @@
 // 32-unit silhouettes. Two illuminated junctions anchor each drawing.
 type Drawing = [string,number,number,number,number];
 export const drawings:Record<string,Drawing>={
+  gold:['M2 24L6 16H15L19 24ZM13 24L17 16H26L30 24ZM9 14L13 6H21L25 14ZM17 1V4M5 8L8 10M26 9L29 6',13,6,26,16],
+  silver:['M3 20L9 7L22 4L29 14L23 26L10 28ZM9 7L14 15L29 14M14 15L10 28M14 15L23 26M14 15L22 4',14,15,22,4],
+  spices:['M2 20Q5 29 16 29Q27 29 30 20ZM5 20L11 13L18 10L26 20M15 10Q6 11 5 3Q14 2 15 10ZM18 10Q20 1 28 3Q26 11 18 10ZM12 17L14 16M19 15L20 17',5,3,28,3],
+  sailing:['M2 21H30L24 27H9ZM16 3V21M13 6L4 18H13ZM19 7L27 18H19ZM4 30H27',16,3,24,27],
   builder:['M3 28H29M6 28V16L16 9L26 16V28M6 20H26M12 28V20M20 28V20M2 16L16 6L30 16M18 5L23 2L30 8L26 11L21 7L12 17',6,20,26,20],
   emblem:['M3 24L11 11L16 17L22 7L30 24H3M11 11L12 20L16 17L21 24L22 7M6 28H26M7 4V9M4.5 6.5H9.5',11,11,22,7],
   population:['M12 11a4 4 0 1 0 8 0a4 4 0 1 0-8 0M8 28L9 21L16 17L23 21L24 28ZM5 17a3 3 0 1 0 0-6a3 3 0 0 0 0 6M27 17a3 3 0 1 0 0-6a3 3 0 0 0 0 6M7 20L2 22V27H5M25 20L30 22V27H27',16,17,9,21],
@@ -98,7 +102,7 @@ export const drawings:Record<string,Drawing>={
   Fields:['M2 21Q12 16 29 26M3 26L12 21M10 29L17 23M15 18Q22 14 30 20M9 14a5 5 0 1 1 10-1M14 3V5M5 7L7 9M23 6L21 8',2,21,30,20],
 };
 export const associations:Record<string,string>={
-  cookingFire:'heat',grove:'forest',ridge:'peaks',bend:'river',wildgoats:'goats',claydeposit:'bank',fibreplants:'fibres','fallen-branches':'wood',rice:'wheat',barley:'wheat',flax:'herbs',stream:'river',
+  navigation:'compass',cookingFire:'heat',grove:'forest',ridge:'peaks',bend:'river',wildgoats:'goats',claydeposit:'bank',fibreplants:'fibres','fallen-branches':'wood',rice:'wheat',barley:'wheat',flax:'herbs',stream:'river',
   Crafts:'cordmaker',Metals:'smith',Industry:'steelworker',Research:'scholar',Space:'pilot',
   stoneaxes:'woodcutter',clayworking:'claydigger',cordage:'cordmaker',stonepoints:'knapper',basketry:'gatherer',sheltermaking:'shelters',dwellings:'home',woodworking:'wood',spearmaking:'hunter',fishing:'fisher',netting:'fisher',fire:'heat',knives:'tanner',hidepreparation:'hideworker',tracking:'compass',ambush:'hunter',group:'population',bows:'hunter',tradition:'firewood',dogs:'wolves',hooks:'fisher',canoes:'river',smoking:'cooking',roasting:'cooking',seeds:'wheat',agriculture:'farmer',animalkeeping:'animalkeeper',herdmanagement:'enclosures',breeding:'goats',community:'population',selection:'wheat',sickles:'farmer',irrigation:'river',plough:'farmer',surplus:'food',preservation:'pottery',grinding:'wright',medicine:'herbs',linen:'clothing',mammothhunt:'mammoths',
   prospecting:'ore',pits:'burner',smelting:'smelter',chisels:'smith',tinwashing:'tinwasher',casting:'founder',bronzeBlades:'bronze',writing:'scribe',stewards:'tablets',deepMining:'miner',rotation:'grass',ironworking:'smith',transport:'carter',census:'population',accounting:'tablets',academy:'scholar',administration:'temple',engineering:'parts',mills:'wright',bureaucracy:'tablets',printing:'learning',coalfields:'coal',steam:'steelworker',factory:'steelworker',electricity:'energy',turbines:'wright',electronics:'circuits',computing:'compute',ai:'circuits',modern:'city',rocketry:'pilot',mars:'orbit',terraform:'herbs',pack:'hunter',brewing:'pottery',alloys:'bronze',university:'scholar',batteries:'energy',

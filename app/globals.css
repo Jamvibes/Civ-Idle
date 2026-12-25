@@ -1780,3 +1780,9 @@ progress::-webkit-progress-value {background-color:#83c8b3}
 .atlas-trip .line-art {grid-row:span 2}
 .atlas .atlas-trip[aria-pressed=true] {border-color:#e2c48b;background:#20384d}
 .world-link {flex-wrap:wrap}
+
+.atlas .local-grade {display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #31495e;color:#a6dacf}
+.local-grade strong {margin-left:auto}
+.local-grade small {flex-basis:100%}
+.atlas header button {display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.atlas .atlas-node {line-height:1.05;overflow-wrap:anywhere}

@@ -1156,9 +1156,118 @@ test('Every settlement job and resource has distinct artwork', () => {
 
 test('World regions, chapters, discoveries and projects all resolve to intended artwork', () => {
   const entries = [...artGame.technologies, ...artGame.compendium, ...artGame.works,
-    ...artGame.atlas(artGame.initialState())];
+    ...artGame.atlas(artGame.initialState()).map(d=>({id:d.art}))];
   for (const id of [...entries.map(e => e.id), ...chapterArt]) {
     const key = id.replace(/2$/, '');
     assert.ok(drawings[associations[key] || key], id);
   }
 });
+
+test('procedural charts keep essential routes reachable and each chart readable',()=>{
+ const worlds=new Set(),starts=new Set(),terrains=new Set()
+ for(let seed=0;seed<150;seed++){
+  const g=region();g.surveyed=[];g.worldSeed=seed
+  const land=atlas(g)
+  starts.add(surveyRoutes(g).map(r=>r.id).sort().join(','))
+  worlds.add(land.map(d=>d.name).join(','))
+  terrains.add(land.find(d=>d.id==='forest').terrain)
+  assert.deepEqual(land,atlas(JSON.parse(JSON.stringify(g))))
+  assert.equal(land.length,16)
+  for(const d of land){
+   assert.ok(d.x>=55&&d.x<=665&&d.y>=55&&d.y<=465)
+   assert.ok(Math.hypot(d.x-360,d.y-262)>110)
+   assert.ok(compendium.some(e=>e.id===d.find))
+   assert.ok(d.goods.every(k=>resources[k]&&artGame.localYield(d,k)>0))
+   for(const b of land)if(b.sea===d.sea&&b.id!==d.id)assert.ok(Math.hypot(d.x-b.x,d.y-b.y)>110)
+  }
+  for(const key of artGame.luxuries)assert.ok(land.some(d=>d.sea&&d.goods.includes(key)))
+  g.tech=technologies.map(t=>t.id)
+  for(let i=0;i<8;i++){
+   const options=surveyRoutes(g)
+   for(const d of options){g.surveyed.push(d.id);g.discoveries.push(d.find)}
+  }
+  assert.equal(g.surveyed.length,16)
+  for(const key of ['river','claydeposit','wildgoats','fibreplants'])assert.ok(g.discoveries.includes(key))
+  assert.ok(artGame.farmingReady(g))
+ }
+ assert.equal(worlds.size,150)
+ assert.ok(starts.size>1&&terrains.size>1)
+})
+test('land scouts receive a one-time cargo without buffing home workers',()=>{
+ const g=region();g.surveyed=[];g.stock.food=100;g.stock.wood=0;g.stock.stone=0
+ const n=advance(sendScouts(g,'bend'),45)
+ const receipt=n.returns.bend
+ assert.ok(receipt.amount>0)
+ assert.ok(atlas(n).find(d=>d.id==='bend').goods.includes(receipt.good))
+ assert.equal(sendScouts(n,'bend'),n)
+ assert.ok(validSave(n))
+ for(const j of jobs)for(const k of Object.keys(j.output)){
+  assert.deepEqual(artGame.modifiers(n,j.id,k),artGame.modifiers({...n,surveyed:[]},j.id,k))
+ }
+})
+test('sailing and a surveyed coast are both necessary and an ocean crossing needs navigation',()=>{
+ const g=region()
+ g.tech.push('canoes','prospecting','engineering')
+ g.surveyed.push('reeds','coast')
+ assert.equal(sendScouts(g,'sea0'),g)
+ assert.ok(!knownLand(g).some(d=>d.sea))
+ assert.ok(!validSave({...g,trips:[{id:'sea0',left:5,team:2}]}))
+ g.tech.push('sailing')
+ const inland={...g,surveyed:['bend']}
+ assert.equal(sendScouts(inland,'sea0'),inland)
+ assert.equal(surveyRoutes(g).filter(d=>d.sea).length,3)
+ const ship=sendScouts(g,'sea0',4)
+ assert.ok(validSave(ship))
+ const n=advance(JSON.parse(JSON.stringify(ship)),artGame.returnTime(ship.trips[0]))
+ assert.ok(n.surveyed.includes('sea0'))
+ assert.ok(artGame.luxuries.includes(n.returns.sea0.good))
+ assert.ok(n.returns.sea0.amount>0)
+ n.stock.food=500
+ assert.equal(sendScouts(n,'sea3'),n)
+ n.tech.push('navigation')
+ assert.equal(sendScouts(n,'sea4'),n)
+ assert.ok(sendScouts(n,'sea3').trips.length)
+ assert.ok(validSave(n))
+})
+test('sea outposts export local goods and the market respects reserves and freight',()=>{
+ for(const good of artGame.luxuries){
+  const g=region();g.tech=technologies.map(t=>t.id);g.surveyed=atlas(g).map(d=>d.id)
+  const site=atlas(g).find(d=>d.sea&&d.goods.includes(good))
+  const n=configureCamp(invest(g,site.id,'found'),site.id,{product:good})
+  assert.ok(validSave(n))
+  assert.ok(advance(n,3).stock[good]>0)
+  assert.equal(invest(n,site.id,'canal'),n)
+  const m=stable();m.completed=['market'];m.stock[good]=2;m.stock.freight=1
+  m.trade={from:good,to:'wood',reserve:1}
+  const end=advance(m,8)
+  assert.equal(end.stock[good],1)
+  assert.equal(end.stock.wood,1/artGame.exportCost(good))
+  assert.ok(validSave(end))
+ }
+})
+test('legacy save with an outpost and travelling party retains its old site and specialty',()=>{
+ const g=region();delete g.geography
+ for(const k of artGame.luxuries){delete g.stock[k];delete g.produced[k]}
+ const n=sendScouts(invest(g,'forest','found'),'reeds')
+ assert.ok(validSave(n))
+ const back=advance(JSON.parse(JSON.stringify(n)),140)
+ assert.equal(back.camps.forest.product,'wood')
+ assert.equal(atlas(back).find(d=>d.id==='forest').name,'Pine Hollow')
+ assert.ok(back.surveyed.includes('reeds'))
+ assert.ok(validSave(back))
+})
+
+test('discoveries open water travel without waiting for an era change',()=>{
+ const g=stable()
+ g.tech=['tracking','canoes','cordage','engineering','modern']
+ g.produced.cord=50;g.produced.freight=149
+ g.surveyed=['reeds','coast']
+ assert.ok(!advance(g,1).tech.includes('sailing'))
+ g.tech.push('writing')
+ const n=advance(g,1)
+ assert.ok(n.tech.includes('sailing'))
+ assert.ok(!n.tech.includes('navigation'))
+ assert.equal(surveyRoutes(n).filter(r=>r.sea).length,3)
+ n.produced.freight=150
+ assert.ok(advance(n,1).tech.includes('navigation'))
+})

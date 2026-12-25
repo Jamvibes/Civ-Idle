@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import {
-  jobs, works, builderSpeed, builderUpgrades, workFraction,
+  jobs, luxuries, exportCost, works, builderSpeed, builderUpgrades, workFraction,
   resources,
   technologies,
   unlocked,
@@ -41,6 +41,7 @@ import {
 type Concept = { id: string; x: number; y: number };
 const defaultPositions: Concept[] = [
   ...industryNodes,
+  {id:'gold',x:2360,y:995},{id:'silver',x:2570,y:995},{id:'spices',x:2360,y:1210},
   { id: 'builder', x: 340, y: 995 },
   { id: 'hideworker', x: 570, y: 1370 },
   { id: 'preparedhides', x: 790, y: 1370 },
@@ -756,6 +757,7 @@ export default function ConceptMap({
                       ? `${number(game.stock[selected])} stored / ${number(capacity(game, selected))} capacity.`
                       : 'Food sustains the village and welcomes new settlers. Assign idle people to the work your village needs.')}
                 </p>
+                {luxuries.includes(selected)&&<p>Bring this good home from expeditions or outposts. At the market one unit buys {1/exportCost(selected)} imported goods with freight.</p>}
                 {job?.id==='builder'&&<>
                   <p>{project?project.name+' · '+Math.floor(workFraction(game,project)*100+1e-8)+'% built':'Choose a project in Public works above the map.'}</p>
                   <p>{builderSpeed(game)} labour/s per builder with supplies and a food surplus.</p>

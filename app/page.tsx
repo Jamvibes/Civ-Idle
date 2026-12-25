@@ -40,7 +40,7 @@ import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, routes, workStatus, builderSpeed, builderUpgrades, labourCost, workFraction,
+  currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, builderUpgrades, labourCost, workFraction,
   developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
@@ -84,7 +84,7 @@ function awayReport(before:Game,after:Game){
   if(finds.length)notes.push('Found '+finds.join(', '));
   const completed=(after.completed||[]).slice(before.completed?.length||0);
   for(const id of completed)notes.push('Completed '+works.find(w=>w.id===id)?.name);
-  for(const t of expeditions(before))if(after.surveyed?.includes(t.id))notes.push('Scouts returned · '+routes.find(r=>r.id===t.id)?.name);
+  for(const t of expeditions(before))if(after.surveyed?.includes(t.id))notes.push('Scouts returned · '+surveySummary(after,t.id));
   if(after.work){
     const status=workStatus(after);
     if(status)notes.push(works.find(w=>w.id===after.work)?.name+' · '+status.percent+'% delivered');
@@ -221,9 +221,8 @@ export default function Home() {
   }, [game.discoveries, ready]);
   const lastTrips=useRef<string[]>([]);
   useEffect(()=>{
-    const returned=routes.filter(r=>lastTrips.current.includes(r.id)&&game.surveyed?.includes(r.id));
-    if(returned.length)setNotice('Survey complete · '+returned.map(r=>
-      r.name+' · '+jobs.find(j=>j.id===r.role)?.name+' +'+r.bonus*100+'% of base').join(' / '));
+    const returned=atlas(game).filter(r=>lastTrips.current.includes(r.id)&&game.surveyed?.includes(r.id));
+    if(returned.length)setNotice('Survey complete · '+returned.map(r=>surveySummary(game,r.id)).join(' / '));
     lastTrips.current=expeditions(game).map(t=>t.id);
   },[game.trip,game.trips,game.surveyed]);
   const gameRef = useRef(game);
@@ -641,12 +640,12 @@ export default function Home() {
                 if(from===to){window.alert('Choose two different goods.');return}
                 act(g=>({...g,trade:{from,to,reserve}}));
               }}>
-                <strong>Market · {game.trade?game.trade.from+' → '+game.trade.to:'No route'}</strong>
-                <small>Spend 3 exports and 0.1 freight per import, up to one import each second.</small>
+                <strong>Market · {game.trade?resources[game.trade.from].name+' → '+resources[game.trade.to].name:'No route'}</strong>
+                <small>Each import costs 0.1 freight plus the export price shown below. Up to one import per second. Keep a smaller reserve to trade small hauls.</small>
                 {(['from','to'] as const).map((key,i)=><label key={key}>{i?'Import':'Export'} <select name={key} defaultValue={game.trade?.[key]||tradeGoods[i]}>
-                  {tradeGoods.map(k=><option key={k} value={k}>{resources[k].name}</option>)}
+                  {(i?tradeGoods:[...tradeGoods,...luxuries.filter(k=>visibleConcepts(game).has(k)||game.trade?.from===k)]).map(k=><option key={k} value={k}>{resources[k].name}{i?'':' · '+exportCost(k)+' per import'}</option>)}
                 </select></label>)}
-                <label>Keep in reserve <input type="number" name="reserve" min="0" max="100000000000" defaultValue={game.trade?.reserve??100}/></label>
+                <label>Keep in reserve <input type="number" name="reserve" min="0" max="100000000000" defaultValue={game.trade?.reserve??0}/></label>
                 <button type="submit">Set trade route</button>
                 {game.trade&&<button type="button" onClick={()=>act(g=>({...g,trade:undefined}))}>Stop trading</button>}
               </form>}
@@ -769,7 +768,7 @@ export default function Home() {
                                 <p>{e.description}</p>
                                 <small>
                                   Found by{' '}
-                                  {e.job === 'hunter' ? 'hunters' : 'gatherers'}{routes.some(r=>r.find===e.id)?' or scouts':''}
+                                  {e.job === 'hunter' ? 'hunters' : 'gatherers'}{atlas(game).some(r=>r.find===e.id)?' or scouts':''}
                                 </small>
                               </article>
                             ))}
