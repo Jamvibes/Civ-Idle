@@ -36,6 +36,7 @@ import {
 import DiscoveryCelebrations from '@/components/discovery-celebrations';
 import LineArt, {Horizon} from '@/components/line-art';
 import {chapterArt} from '@/lib/line-art';
+import BuilderFocus from '@/components/builder-focus';
 import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
@@ -608,8 +609,8 @@ export default function Home() {
             </details>
           })}
           {game.tech.includes('agriculture') && (
-            <details className="public-works">
-              <summary><LineArt id="builder" size={20}/> Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'}{progress?' · '+progress.percent+'% built · '+(progress.percent===100?'Awaiting departure':!builders?'Assign builders':!progress.fed?'Need food surplus':progress.eta===null?'Waiting for supplies':'~'+duration(progress.eta)+' left'):''} · {availableWorks(game).length} available
+            <details id="public-works" className="public-works">
+              <summary><LineArt id="builder" size={20}/> Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'}{progress?' · '+progress.percent+'% built · '+(progress.percent===100?'Awaiting departure':!builders?'Assign builders':!progress.builders?'Project priority off':!progress.fed?'Need food surplus':progress.eta===null?'Waiting for supplies':'~'+duration(progress.eta)+' left'):''} · {availableWorks(game).length} available
                 {!!progress?.short.length&&<span className="slow-work"> · Low supply of {progress.short.map(k=>resources[k].name).join(', ')}</span>}
               </summary>
               {game.tech.includes('stewards') && (
@@ -656,6 +657,7 @@ export default function Home() {
                 <button disabled={!builders} onClick={()=>act(g=>assign(g,'builder',-(g.workers.builder||0)))}>Release all</button>
                 <span>{fmt(idle)} idle · {builderSpeed(game)} labour/s per builder</span>
               </div>
+              <BuilderFocus game={game} onChange={setGame}/>
               <p>Builders stay assigned when work stops. Switching projects saves progress. Construction uses materials together and needs positive food production.</p>
               {availableWorks(game).sort((a,b)=>Number(b.id===game.work)-Number(a.id===game.work)).map(w=>(
                 <section key={w.id}>
@@ -668,6 +670,7 @@ export default function Home() {
                     {game.paused?'When resumed · ':''}
                     {progress.percent===100?'Fully supplied. Waiting for settlers.':
                      !builders?'Assign builders above or on the settlement map.':
+                     !progress.builders?'Set the project priority above to resume work.':
                      !progress.fed?'Increase food production to put builders to work.':
                      fmt(progress.rate)+' labour/s · '+progress.efficiency+'% efficiency · '+
                      (progress.eta===null?'Waiting for supplies':'~'+duration(progress.eta)+' left at this rate')}
@@ -834,6 +837,7 @@ export default function Home() {
                               id==='surplusTime'?v+' seconds with food reserves':
                               id==='powerTime'?v+' seconds with stored power':
                               id==='independence'?v+' seconds of self-sufficiency':
+                              id==='shelterbuilder' ? 'Shelter construction · '+v+' seconds of practice' :
                               id==='goatgrowth' ? v+' goats raised' :
                               ((jobs.find(j=>j.id===id.replace(/Team$/,''))?.name||'Goat care')+(id.endsWith('Team')?' team':''))+' · '+v+' seconds of practice')
                           ].filter(Boolean).join(' · ') || 'Discovered through exploration'}

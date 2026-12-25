@@ -5,12 +5,14 @@ export function campaign(seed,expand=false){
  let g=initialState();g.paused=false;g.randomSeed=seed;g.worldSeed=seed;g.workers={hunter:2,gatherer:3}
  const times={}
  for(let t=10;t<=60000;t+=10){
+  if(g.tech.includes('animalkeeping'))g.construction.enclosures={weight:(g.herd?.enclosures||0)<2?2:0}
   if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
   g=advance(g,10)
   const seen=visibleConcepts(g)
   const targets={builder:8,hunter:3,farmer:10,scribe:3,claydigger:2,miner:6,burner:4,woodcutter:expand?10:7,scholar:2,smith:4,steelworker:4,smelter:2,collier:6,carter:4,generator:5,technician:3,programmer:3,wright:3,chemist:4,pilot:4}
-  for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','builder','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','hunter','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer','chemist','pilot']){
+  for(const id of ['woodcutter','knapper','hideworker','builder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','hunter','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer','chemist','pilot']){
    const goal=g.tech.includes('city')?(targets[id]||1):expand&&id==='woodcutter'&&g.population>=25?3:1
+   if(id==='builder'&&seen.has(id)&&g.tech.includes('agriculture')&&(g.workers.builder||0)<3)g=assign(g,id,1)
    if(seen.has(id)&&(g.workers[id]||0)<goal)g=assign(g,id,1)
   }
   if(expand){

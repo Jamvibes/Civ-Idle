@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import BuilderFocus from '@/components/builder-focus';
 import LineArt from '@/components/line-art';
 import { separateNodes } from '@/lib/node-layout';
 import { Input } from '@/components/ui/input';
@@ -32,7 +33,7 @@ import {
   environment,
   housing,
   jobInputs,
-  upgradingShelter,
+  crewPreview,
   settlementNeeds,
   herdActivity,
   type Game,
@@ -47,13 +48,12 @@ const defaultPositions: Concept[] = [
   { id: 'preparedhides', x: 790, y: 1370 },
   { id: 'animalkeeper', x: 100, y: 1170 },
   { id: 'goats', x: 330, y: 1170 },
-  { id: 'enclosurebuilder', x: 540, y: 1170 },
+  { id: 'publicworks', x: 540, y: 1170 },
   { id: 'enclosures', x: 760, y: 1170 },
   { id: 'fibrecollector', x: 1220, y: 130 },
   { id: 'fibres', x: 1450, y: 130 },
   { id: 'cordmaker', x: 1650, y: 300 },
   { id: 'cord', x: 1450, y: 470 },
-  { id: 'shelterbuilder', x: 550, y: 930 },
   { id: 'shelters', x: 950, y: 980 },
   { id: 'fisher', x: 1010, y: 490 },
   { id: 'hearthkeeper', x: 550, y: 340 },
@@ -161,10 +161,17 @@ export default function ConceptMap({
   const details = job ? productionDetails(game,job.id) : [];
   const precise = (v:number) => v.toLocaleString('en',{maximumFractionDigits:3});
   const animals = herdActivity(game);
+  const project=works.find(w=>w.id===game.work);
+  const crew=crewPreview(game);
   const concepts: Record<
     string,
     { name: string; description: string; summary: string }
   > = {
+    publicworks:{
+      name:'Public works',
+      description:project?project.name+' · '+project.effect:'Choose a project in Public works above the map. Use Builders to set its priority.',
+      summary:project?Math.floor(workFraction(game,project)*100+1e-8)+'% built':'No project',
+    },
     goats: {
       name: 'Goat herd',
       description: `Establishment: ${number((game.herd?.establishment || 0) * 100)}%. ${number(animals.tended)} goats tended, producing ${number(animals.output)} food/s and consuming ${number(animals.feed)} food/s. Keepers automatically grow the herd toward enclosure capacity. Animals remain safe when food or labour runs out.`,
@@ -177,7 +184,7 @@ export default function ConceptMap({
     },
     shelters: {
       name: 'Shelters',
-      description: `${game.shelters || 0} completed shelters provide ${((game.shelters || 0) + (game.upgradedShelters || 0)) * 2} extra population spaces. The original camp supports 10 people; current total capacity is ${housing(game)}. Upgraded dwellings: ${game.upgradedShelters || 0}. Next shelter: ${number((game.shelterProgress || 0) * 100)}%. Upgrade progress: ${number((game.dwellingProgress || 0) * 100)}%. Builders work automatically and keep their progress when supplies run out.`,
+      description: `${game.shelters || 0} completed shelters provide ${((game.shelters || 0) + (game.upgradedShelters || 0)) * 2} extra population spaces. The original camp supports 10 people; current total capacity is ${housing(game)}. Upgraded dwellings: ${game.upgradedShelters || 0}. Next shelter: ${number((game.shelterProgress || 0) * 100)}%. Upgrade progress: ${number((game.dwellingProgress || 0) * 100)}%. Set priorities in Builders. Each new shelter takes 20 wood and 10 prepared hides. Upgrades take 30 wood, 20 clay and 10 fibres.`,
       summary: `${game.shelters || 0} built · ${number((game.shelterProgress || 0) * 100)}% next`,
     },
     heat: {
@@ -202,7 +209,7 @@ export default function ConceptMap({
   const visible = visibleConcepts(game);
   const [folded,setFolded]=useState<string[]>([]);
   const groups=Object.entries({
-    Fields:['farmer','fisher','animalkeeper','goats','enclosures','enclosurebuilder'],
+    Fields:['farmer','fisher','animalkeeper','goats','enclosures'],
     Crafts:['fibrecollector','fibres','cordmaker','cord','tanner','hideworker','clothing','preparedhides'],
     Metals:['miner','ore','burner','charcoal','smelter','copper','founder','bronze','tinwasher','tin','smith','iron'],
     Industry:['wright','parts','collier','coal','steelworker','steel','generator','energy'],
@@ -244,10 +251,19 @@ export default function ConceptMap({
       kind: 'output',
     })),
   ]);
-  const project=works.find(w=>w.id===game.work);
-  if(project)for(const [k,total] of Object.entries(project.cost)){
-    const left=total-(game.delivered?.[project.id]?.[k]||0);
-    if(left>1e-8)edges.push({from:k,to:'builder',kind:'project',label:number(left)+' still needed'});
+  const buildEdges=new Map<string,typeof crew>();
+  for(const row of crew){
+    const output=row.id==='project'?'publicworks':row.id==='upgrades'?'shelters':row.id;
+    for(const k of Object.keys(row.cost)){
+      if(row.id==='project'&&project&&(game.delivered?.[project.id]?.[k]||0)>=row.cost[k])continue;
+      buildEdges.set(k,[...(buildEdges.get(k)||[]),row]);
+    }
+    buildEdges.set(output,[...(buildEdges.get(output)||[]),row]);
+  }
+  for(const [id,rows] of buildEdges){
+    const input=!!resources[id];
+    edges.push({from:input?id:'builder',to:input?'builder':id,kind:'project',
+      label:rows.map(r=>r.name+' · '+(input?number(r.cost[id])+' required':number(r.done)+' labour/s')).join(' / ')});
   }
   if (visible.has('heat'))
     edges.push(
@@ -318,7 +334,7 @@ export default function ConceptMap({
           kind: 'output',
         },
       );
-    if (visible.has('clothing'))
+    if (j.id!=='builder'&&visible.has('clothing'))
       edges.push({
         from: 'clothing',
         to: j.id,
@@ -498,6 +514,9 @@ export default function ConceptMap({
                       dy = b.y - a.y,
                       len = Math.max(1, Math.hypot(dx, dy)),
                       r = 64;
+                    const tasks=e.kind==='project'?buildEdges.get(e.from==='builder'?e.to:e.from):undefined;
+                    const flow=tasks?.reduce((sum,r)=>sum+r.done,0)||0;
+                    const shortage=tasks?.some(r=>e.from==='builder'?r.short.length>0:r.short.includes(e.from));
                     const focus =
                       e.to === selected
                         ? 'in'
@@ -509,6 +528,11 @@ export default function ConceptMap({
                       <path
                         d={`M ${a.x + (dx / len) * r} ${a.y + (dy / len) * r} L ${b.x - (dx / len) * r} ${b.y - (dy / len) * r}`}
                         className={`connection ${focus} ${e.kind === 'effect' ? 'effect' : ''} ${selected && focus === 'quiet' ? 'faded' : ''}`}
+                        style={tasks&&!(selected&&focus==='quiet')?{
+                          stroke:shortage?'#efb371':flow?'#86d3c1':undefined,
+                          opacity:shortage||flow?1:.32,
+                          strokeWidth:1.6+2.6*flow/Math.max(1,(game.workers.builder||0)*builderSpeed(game))
+                        }:undefined}
                         markerEnd={`url(#arrow-${focus})`}
                       />
                       {len>164 && (focus!=='quiet'||(!selected && visible.size<=10)) &&
@@ -547,7 +571,7 @@ export default function ConceptMap({
                         } as CSSProperties
                       }
                       aria-pressed={selected === n.id}
-                      aria-label={`${name(n.id)}${locked ? ', locked' : ''}. ${j ? `${game.workers[n.id] || 0} workers` : r ? `${number(game.stock[n.id])} stored` : `${number(game.population)} settlers`}. Show connections`}
+                      aria-label={`${name(n.id)}${locked ? ', locked' : ''}. ${j ? `${game.workers[n.id] || 0} workers` : r ? `${number(game.stock[n.id])} stored` : concepts[n.id]?.summary || `${number(game.population)} settlers`}. Show connections`}
                       data-search-match={filtering ? matches(n.id) : undefined}
                       onPointerDown={(e) => {
                         if (!ready || e.button !== 0) return;
@@ -666,7 +690,7 @@ export default function ConceptMap({
                         {locked
                           ? 'Undiscovered'
                           : j
-                            ? `${number(game.workers[n.id] || 0)} ${(n.id==='builder'&&!project)||waitingForFood(game, n.id) ? 'assigned' : 'working'}`
+                            ? `${number(game.workers[n.id] || 0)} ${(n.id==='builder')||waitingForFood(game, n.id) ? 'assigned' : 'working'}`
                             : r
                               ? n.id === 'food'
                                 ? `${number(game.stock.food)} / ${number(workerCost(game))}`
@@ -741,10 +765,7 @@ export default function ConceptMap({
                 </div>
                 <div className="selected-title"><LineArt id={selected} size={36}/><h3>{name(selected)}</h3></div>
                 <p>
-                  {(job?.id === 'shelterbuilder' &&
-                  game.tech.includes('dwellings')
-                    ? `Currently ${upgradingShelter(game) ? 'upgrading a shelter with wood, clay and fibres' : 'building a basic shelter'}. Each upgrade uses 30 wood, 20 clay and 10 fibres and raises its capacity from 2 to 4 people. Upgrade progress: ${number((game.dwellingProgress || 0) * 100)}%. Basic construction progress is preserved separately.`
-                    : job?.id === 'animalkeeper' &&
+                  {(job?.id === 'animalkeeper' &&
                         game.tech.includes('herdmanagement')
                       ? 'Each keeper now tends up to 6 goats. Food and enclosure requirements still apply.' +
                         (game.tech.includes('breeding')
@@ -758,12 +779,10 @@ export default function ConceptMap({
                       : 'Food sustains the village and welcomes new settlers. Assign idle people to the work your village needs.')}
                 </p>
                 {luxuries.includes(selected)&&<p>Bring this good home from expeditions or outposts. At the market one unit buys {1/exportCost(selected)} imported goods with freight.</p>}
-                {job?.id==='builder'&&<>
-                  <p>{project?project.name+' · '+Math.floor(workFraction(game,project)*100+1e-8)+'% built':'Choose a project in Public works above the map.'}</p>
-                  <p>{builderSpeed(game)} labour/s per builder with supplies and a food surplus.</p>
-                  {technologies.filter(t=>builderUpgrades[t.id]&&game.tech.includes(t.id)).map(t=>
-                    <small key={t.id}>{t.name} +{builderUpgrades[t.id]*100}%<br/></small>)}
-                </>}
+                {selected==='publicworks'&&<button className="open-works" onClick={()=>{
+                  const menu=document.querySelector<HTMLDetailsElement>('#public-works');
+                  if(menu){menu.open=true;menu.scrollIntoView({block:'start'})}
+                }}>Open Public works</button>}
                 {job &&
                   (isLocked(job.id) ? (
                     <div className="node-locked-note">
@@ -832,6 +851,12 @@ export default function ConceptMap({
                 {job&&game.population>=40&&<div className="industry-folds">
                   {[.1,.5,1].map(f=><button key={f} disabled={!free} onClick={()=>onChange(g=>assign(g,job.id,Math.ceil(free*f)))}>+{f*100}% idle</button>)}
                 </div>}
+                {job?.id==='builder'&&<>
+                  <BuilderFocus game={game} onChange={onChange} rows={crew}/>
+                  <p>{builderSpeed(game)} labour/s per builder · 100 labour per shelter, upgrade or enclosure.</p>
+                  {technologies.filter(t=>builderUpgrades[t.id]&&game.tech.includes(t.id)).map(t=>
+                    <small key={t.id}>{t.name} +{builderUpgrades[t.id]*100}%<br/></small>)}
+                </>}
                 {job&&choices.length>0&&<section className="policy">
                   <strong>Production method</strong>
                   <select aria-label="Production method" value={methodFor(game,job.id)?.id||''}
@@ -911,7 +936,7 @@ export default function ConceptMap({
                     ) : (
                       <p>
                         {job?.id==='builder'
-                          ? group.title==='GOING OUT'?'Labour goes directly to Public works.':'No outstanding material connections.'
+                          ? group.title==='GOING OUT'?'Choose a construction task.':'No outstanding material connections.'
                           :job
                           ? 'No resource inputs. Workers gather directly.'
                           : 'No direct production connections.'}

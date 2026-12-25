@@ -81,7 +81,13 @@ Opening goals track lifetime production and practice. Spending supplies leaves p
 
 Tracking or 100 gatherer worker-seconds opens scouting. A survey records a find and brings back a single cargo up to available storage. The settlement gets no survey production multiplier. Outpost workers use the local yield of their chosen resource. Deposits such as coal only become identifiable with the relevant discovery.
 
-Early cultivation unlocks the Builder node. Select one public project and staff builders from the map or Public works. Every three labour pays for one combined unit of material. For example, the village granary requires 120 wood, 80 stone and 600 labour. Each builder contributes one labour per second before passive bonuses from stone axes, woodworking, bronze blades, engineering, steam, electricity and AI. Construction requires positive food production. A scarce input limits the whole build. The time estimate assumes the current supply rate continues. Pausing or switching retains progress and leaves builders assigned. Existing saves keep prepaid supplies, but need builders to continue.
+## Builders
+
+Choose Builders on the settlement map. Shelter-making unlocks basic shelters, animal keeping unlocks enclosures, dwellings unlocks housing upgrades and early cultivation unlocks public works. One crew splits its time across enabled tasks. Select Off, Low, Normal or High for weights of 0, 1, 2 or 4. With twelve builders and High, Normal, Normal priorities the tasks receive six, three and three builders' worth of labour. Turning a task off preserves its progress. Builders need a food surplus and materials.
+
+Shelters, upgrades and enclosures cost 100 labour each. Each public project costs three labour per unit of material. Select one public project at a time. Passive construction bonuses apply to the whole crew. With Village stewards, set a total number of buildings or maintain spare beds and goat spaces. Administration automatically redirects labour from stalled tasks to other enabled work. This never moves workers between professions.
+
+Older saves merge the three crews. Relative staffing sets the initial priorities. Mixed percentage and fixed staffing orders become one headcount based on the saved population. Partial projects retain their materials, and the crew stays assigned when work stops.
 
 Reopening an active save after a minute shows the simulated duration, largest stock changes, new discoveries and construction progress. Paused saves remain paused.
 

@@ -8,6 +8,7 @@ export type Game = {
   trip?:Expedition; // Legacy single expedition
   trips?:Expedition[];
   priority?:string;
+  construction?:Partial<Record<BuildTask,BuildRule>>;
   milestones?:Record<string,number>;
   methods?:Record<string,string>;
   mars?:Colony;
@@ -135,8 +136,8 @@ type Job = {
   output: Record<string, number>;
 };
 export const jobs: Job[] = [
-  {id:'builder',name:'Builder',group:'craft',tech:'agriculture',input:{},output:{},
-   description:'Builders use materials as they work on the selected public project. They stay assigned between projects. Shelter builders handle housing separately.'},
+  {id:'builder',name:'Builders',group:'craft',tech:'construction',input:{},output:{},
+   description:'Share one crew across construction tasks. Work needs a food surplus. Switching priorities preserves progress.'},
   {
     "id": "hideworker",
     "name": "Hide worker",
@@ -148,20 +149,6 @@ export const jobs: Job[] = [
     },
     "output": {
       "preparedhides": 0.4
-    }
-  },
-  {
-    "id": "enclosurebuilder",
-    "name": "Enclosure builder",
-    "description": "Build enclosures automatically from 20 wood and 10 cord over 100 worker-seconds. Each enclosure holds 8 goats.",
-    "group": "craft",
-    "tech": "animalkeeping",
-    "input": {
-      "wood": 0.2,
-      "cord": 0.1
-    },
-    "output": {
-      "enclosures": 0.01
     }
   },
   {
@@ -195,20 +182,6 @@ export const jobs: Job[] = [
     },
     "output": {
       "cord": 0.3
-    }
-  },
-  {
-    "id": "shelterbuilder",
-    "name": "Shelter builder",
-    "description": "Automatically build wood-and-hide shelters. Each shelter takes 100 worker-seconds, 20 wood and 10 prepared hides, and adds room for 2 people. Construction pauses without materials or a positive food supply.",
-    "group": "craft",
-    "tech": "sheltermaking",
-    "input": {
-      "wood": 0.2,
-      "preparedhides": 0.1
-    },
-    "output": {
-      "shelters": 0.01
     }
   },
   {
@@ -1000,7 +973,7 @@ export const technologies: Tech[] = [
       "wood": 3,
       "hides": 1
     },
-    "description": "Collected wood and hunting hides reveal shelter-making. Hide workers must prepare the hides before construction. Assign shelter builders to construct automatically; each completed shelter adds 2 population spaces."
+    "description": "Collected wood and hunting hides reveal shelter-making. Hide workers must prepare the hides before construction. Assign builders to shelters. Each adds room for two people."
   },
   {
     "id": "dwellings",
@@ -1018,7 +991,7 @@ export const technologies: Tech[] = [
     "activity": {
       "shelterbuilder": 200
     },
-    "description": "Construction practice reveals stronger dwellings. Builders upgrade shelters using 30 wood, 20 clay and 10 fibres over 100 worker-seconds. Each upgrade adds 2 population spaces; builders fall back to basic shelters when upgrade materials are unavailable."
+    "description": "Construction practice reveals stronger dwellings. Builders upgrade shelters using 30 wood, 20 clay and 10 fibres and 100 labour. Enable housing upgrades in Builders to add two spaces per shelter."
   },
   {
     "id": "woodworking",
@@ -1324,7 +1297,7 @@ export const technologies: Tech[] = [
       "cordage"
     ],
     "milestones": {},
-    "description": "Wild goats, farming and a sheltered settlement reveal animal keeping. Build an enclosure from wood and cord, then assign keepers to establish and grow a herd automatically."
+    "description": "Wild goats, farming and a sheltered settlement reveal animal keeping. Enable enclosures in Builders to build with wood and cord, then assign keepers to establish and grow a herd automatically."
   },
   {
     "id": "herdmanagement",
@@ -1584,7 +1557,7 @@ const chapters: Chapter[] = [
       {id:'writing',name:'Writing',requires:['casting','preservation'],milestones:{pottery:120,bronze:20},
        description:'Scribes use clay tablets to record harvests and labour. Build a hall of records to organise new arrivals.'},
       {id:'stewards',name:'Village stewards',requires:['writing'],project:'archive',minPeople:25,milestones:{tablets:60},
-       description:'Choose a profession for future arrivals under Public works. Existing workers stay in their jobs.'},
+       description:'Set construction targets in Builders and choose a profession for new arrivals in Public works. Existing workers stay in their jobs.'},
       {id:'deepMining',name:'Deep mining',requires:['prospecting'],activity:{minerTeam:120},milestones:{},description:'Three miners working together for two minutes open deeper seams. Ore yield doubles.'},
       {id:'rotation',name:'Crop rotation',requires:['selection'],activity:{farmerTeam:180},milestones:{},description:'Three farmers tending neighbouring fields improve harvests by 50% of base.'},
       {id:'city',name:'City charter',requires:['stewards','bronzeBlades'],project:'square',minPeople:40,milestones:{},
@@ -1611,7 +1584,7 @@ const chapters: Chapter[] = [
     ],
     ideas:[
       {id:'academy',name:'Formal education',requires:['accounting'],project:'school',milestones:{},description:'Scholars use written records to develop and share knowledge.'},
-      {id:'administration',name:'Administration',requires:['academy'],milestones:{learning:100},description:'Choose a fallback job for people released from capped stockpiles. They return when needed.'},
+      {id:'administration',name:'Administration',requires:['academy'],milestones:{learning:100},description:'Builders redirect unused labour to other enabled tasks. Choose a fallback job for people released from capped stockpiles. They return when needed.'},
       {id:'engineering',name:'Engineering',requires:['administration'],activity:{scholarTeam:180},milestones:{iron:200},description:'Two scholars working together learn to harness rivers and build machines.'},
     ],
   },
@@ -1759,26 +1732,131 @@ export function workFraction(g:Game,w:Work){
   const paid=g.delivered?.[w.id];
   return Math.min(...Object.entries(w.cost).map(([k,c])=>(paid?.[k]||0)/c));
 }
-function deliver(g:Game,dt:number,fed:boolean,blocked?:string[]) {
-  if(!g.work)return;
-  const work=works.find(w=>w.id===g.work);
-  if(!work)return;
-  const current=workFraction(g,work), total=labourCost(work);
+export type BuildTask='shelters'|'upgrades'|'enclosures'|'project';
+export type BuildRule={weight:0|1|2|4;mode?:'total'|'spare';target?:number};
+const constructionTech:Record<BuildTask,string>={
+  shelters:'sheltermaking',upgrades:'dwellings',enclosures:'animalkeeping',project:'agriculture'
+};
+const taskIds=Object.keys(constructionTech) as BuildTask[];
+export function buildRule(g:Game,id:BuildTask):BuildRule{
+  return g.construction?.[id]??{weight:id==='shelters'||id==='project'?2:0};
+}
+function validRule(g:Game,id:BuildTask,r:BuildRule){
+  if(!Object.hasOwn(constructionTech,id)||!r||![0,1,2,4].includes(r.weight))return false;
+  if(!r.mode)return r.mode===undefined&&r.target===undefined;
+  return id!=='project'&&g.tech.includes('stewards')&&
+    (r.mode==='total'||r.mode==='spare'&&id!=='upgrades')&&
+    typeof r.target==='number'&&Number.isInteger(r.target)&&r.target>=0&&r.target<=10000000000;
+}
+export function setBuildRule(g:Game,id:BuildTask,r:BuildRule):Game{
+  if(!g.tech.includes(constructionTech[id])||!validRule(g,id,r))return g;
+  return {...g,construction:{...g.construction,[id]:{...r}}};
+}
+
+type BuildRow={
+  id:BuildTask;name:string;rule:BuildRule;count:number;fraction:number;
+  cost:Record<string,number>;labour:number;limit:number;share:number;done:number;short:string[];
+};
+export function buildRows(g:Game):BuildRow[]{
+  const rows:BuildRow[]=[];
+  const work=g.work?works.find(w=>w.id===g.work):undefined;
+  for(const id of taskIds){
+    if(!g.tech.includes(constructionTech[id])&&!(id==='project'&&work))continue;
+    const rule=buildRule(g,id);
+    let count=0,fraction=0,labour=100,limit=Infinity,name:string,cost:Record<string,number>;
+    if(id==='shelters'){
+      name='Shelters';cost={wood:20,preparedhides:10};count=g.shelters||0;fraction=g.shelterProgress||0;
+      if(rule.mode==='spare')limit=Math.ceil((rule.target!+g.population-housing(g))/2);
+    }else if(id==='upgrades'){
+      name='Housing upgrades';cost={wood:30,clay:20,fibres:10};count=g.upgradedShelters||0;fraction=g.dwellingProgress||0;
+      limit=(g.shelters||0)-count;
+    }else if(id==='enclosures'){
+      name='Enclosures';cost={wood:20,cord:10};count=g.herd?.enclosures||0;fraction=g.herd?.enclosureProgress||0;
+      if(rule.mode==='spare')limit=Math.ceil((rule.target!+(g.herd?.goats||0))/8)-count;
+    }else{
+      name=work?.name||'Public works';cost=work?.cost||{};labour=work?labourCost(work):1;
+      fraction=work?workFraction(g,work):0;limit=work?1:0;
+    }
+    if(rule.mode==='total')limit=Math.min(limit,rule.target!-count);
+    rows.push({id,name,rule,count,fraction,cost,labour,limit:Math.max(0,(limit-fraction)*labour),share:0,done:0,short:[]});
+  }
+  return rows;
+}
+
+// Advance all active tasks in proportion to their weights until a material,
+// target or prepaid balance runs out. No task gets first pick of shared timber.
+function construct(g:Game,dt:number,fed:boolean,blocked?:string[]){
   const builders=g.workers.builder||0;
+  if(!builders&&!g.work)return;
+  const rows=buildRows(g);
+  const project=rows.find(r=>r.id==='project');
+  const speed=builderSpeed(g);
+  let budget=fed?builders*speed*dt:0;
+  const reassign=g.tech.includes('administration');
+  const active=rows.filter(r=>r.rule.weight&&r.limit>1e-9);
+  const weights=active.reduce((n,r)=>n+r.rule.weight,0);
+  const paid=g.work?g.delivered?.[g.work]:undefined;
+  const credit=(r:BuildRow,k:string)=>r.id==='project'?Math.max(0,(paid?.[k]||0)-r.fraction*r.cost[k]):0;
+  for(const r of active)r.share=builders*r.rule.weight/weights;
+  const stock:Record<string,number>={};
+  const left=(k:string)=>stock[k]??g.stock[k]??0;
+  // Each pass exhausts a budget, a task, an input or a prepaid balance.
+  while(budget>1e-9){
+    const demand:Record<string,number>={};
+    let span=Infinity,totalWeight=0;
+    const running=active.filter(r=>{
+      const cap=reassign?r.limit:Math.min(r.limit,r.share*speed*dt);
+      if(cap-r.done<1e-9)return false;
+      r.short=Object.keys(r.cost).filter(k=>left(k)<=1e-10&&credit(r,k)-r.done*r.cost[k]/r.labour<=1e-10);
+      if(r.short.length)return false;
+      const weight=r.rule.weight;
+      totalWeight+=weight;
+      span=Math.min(span,(cap-r.done)/weight);
+      for(const [k,c] of Object.entries(r.cost)){
+        const unit=c/r.labour,prepaid=credit(r,k)-r.done*unit;
+        if(prepaid>1e-10)span=Math.min(span,prepaid/(unit*weight));
+        else demand[k]=(demand[k]||0)+unit*weight;
+      }
+      return true;
+    });
+    if(!totalWeight)break;
+    span=Math.min(span,budget/totalWeight);
+    for(const [k,rate] of Object.entries(demand))span=Math.min(span,left(k)/rate);
+    if(!(span>0))break;
+    for(const [k,rate] of Object.entries(demand))stock[k]=Math.max(0,left(k)-span*rate);
+    for(const r of running)r.done+=span*r.rule.weight;
+    budget-=span*totalWeight;
+  }
+  if(builders&&active.length&&(!fed||active.some(r=>r.short.length)))blocked?.push('builder');
+  for(const r of rows){
+    if(r.id==='project'||!r.done)continue;
+    for(const [k,c] of Object.entries(r.cost))g.stock[k]=Math.max(0,g.stock[k]-c*r.done/r.labour);
+    const progress=r.fraction+r.done/r.labour;
+    const built=Math.floor(progress+1e-9),partial=Math.max(0,progress-built);
+    if(r.id==='shelters'){
+      g.shelters=r.count+built;g.shelterProgress=partial;
+      g.activity??={};
+      g.activity.shelterbuilder=(g.activity.shelterbuilder||0)+r.done/speed*(1+.5*level(g,'school'));
+    }else if(r.id==='enclosures'){
+      g.herd!.enclosures=r.count+built;g.herd!.enclosureProgress=partial;
+    }else{
+      g.upgradedShelters=r.count+built;g.dwellingProgress=partial;
+    }
+    g.activity??={};
+    g.activity.builder=(g.activity.builder||0)+r.done/speed;
+  }
+  const status=project&&g.work?deliver(g,dt,fed,project):undefined;
+  return {rows,status,fed};
+}
+
+function deliver(g:Game,dt:number,fed:boolean,row:BuildRow){
+  const work=works.find(w=>w.id===g.work)!;
+  const current=row.fraction,total=row.labour,short=row.short;
+  const builders=row.share;
   const speed=builderSpeed(g)*builders;
-  const target=Math.min(1,current+(fed?speed*dt/total:0));
   const paid=((g.delivered??={})[work.id]??={});
   const costs=Object.entries(work.cost);
-  const short:string[]=[];
-  let next=target;
-  for(const [k,c] of costs){
-    const limit=((paid[k]||0)+g.stock[k])/c;
-    if(limit+1e-10<target)short.push(k);
-    next=Math.min(next,limit);
-  }
-  if(next-current<1e-12)next=current;
-  if(next>1-1e-10)next=1;
-  if(builders&&current<1&&(!fed||short.length))blocked?.push('builder');
+  const next=row.limit-row.done<1e-8?1:current+row.done/total;
   const used:Record<string,number>={};
   if(next>current){
     for(const [k,c] of costs){
@@ -1794,7 +1872,7 @@ function deliver(g:Game,dt:number,fed:boolean,blocked?:string[]) {
   const remaining=(1-current)*total;
   const status={short,total,builders,speed,rate,fed,used,
     percent:Math.floor(100*current+1e-8),
-    efficiency:speed?Math.round(100*rate/Math.min(speed,remaining/dt||speed)):0,
+    efficiency:speed?Math.min(100,Math.round(100*rate/Math.min(speed,remaining/dt||speed))):0,
     eta:remaining===0?0:rate>0?Math.ceil(remaining/rate-1e-8):null};
   if(next===1){
     if(work.id==='outpost'||work.id==='ark'){
@@ -1816,7 +1894,13 @@ export function workStatus(g:Game){
   if(!g.work)return;
   const n=structuredClone(g);
   n.paused=false;
-  return step(n,1);
+  return step(n,1)?.status;
+}
+export function crewPreview(g:Game){
+  if(!g.workers.builder)return buildRows(g);
+  const n=structuredClone(g);
+  n.paused=false;
+  return step(n,1)?.rows??buildRows(g);
 }
 export const methods:{id:string;role:string;name:string;requires:string;input:Record<string,number>;extra:number}[]=[
   {id:'steamPlough',role:'farmer',name:'Steam ploughs',requires:'steam',input:{coal:.03},extra:12},
@@ -1853,7 +1937,7 @@ export function experimentHint(g:Game){
       const done=g.activity?.[key]||0;
       if(done<seconds&&done>=seconds*.1){
         const role=key.replace(/Team$/,'');
-        const profession=jobs.find(j=>j.id===role)?.name;
+        const profession=role==='shelterbuilder'?'Shelter construction':jobs.find(j=>j.id===role)?.name;
         const hint=key==='surplusTime'?'Stored grain is beginning to ferment. Keep 250 food in reserve.':
           key==='powerTime'?'Engineers are testing storage. Keep 500 energy in reserve.':
           key==='farmerTeam'?'Farmers are experimenting with planting patterns. Keep three together.':
@@ -2052,7 +2136,7 @@ function exchange(g:Game,dt:number){
   g.stock[from]-=price*n;g.stock.freight=Math.max(0,g.stock.freight-n*.1);g.stock[to]+=n;
 }
 function validPolicy(g:Game){
-  const role=(id:string)=>jobs.some(j=>j.id===id&&unlocked(g,j.tech));
+  const role=(id:string)=>legacyRole(g,id)||jobs.some(j=>j.id===id&&unlocked(g,j.tech));
   const integer=(n:number)=>Number.isInteger(n)&&n>=0&&n<=100_000_000_000;
   if(g.planning!==undefined&&(typeof g.planning!=='boolean'||!g.tech.includes('ai')))return false;
   if(g.loan!==undefined&&!integer(g.loan))return false;
@@ -2070,6 +2154,7 @@ function validPolicy(g:Game){
 export const initialState = (): Game => ({
   version: 1,
   discoveries: [],
+  construction:{},
   geography:2,
   worldSeed:Math.floor(Math.random()*4294967296),
   randomSeed: Date.now() >>> 0,
@@ -2092,6 +2177,8 @@ export function validSave(value: unknown): value is Game {
   return (
     g.version === 1 && (g.geography===undefined||g.geography===2) &&
     Array.isArray(g.tech) &&
+    (g.construction===undefined||!!g.construction&&typeof g.construction==='object'&&!Array.isArray(g.construction)&&
+      Object.entries(g.construction).every(([id,r])=>validRule(g,id as BuildTask,r))) &&
     (g.methods===undefined||!!g.methods&&typeof g.methods==='object'&&!Array.isArray(g.methods)&&Object.keys(g.methods).every(k=>!!methodFor(g,k))) &&
     (g.mars===undefined||g.tech.includes('mars')&&validColony(g.mars)) &&
     (g.stars===undefined||g.tech.includes('stars')&&validColony(g.stars)) &&
@@ -2186,13 +2273,13 @@ export function validSave(value: unknown): value is Game {
       works.some(w=>w.id===g.work&&Object.hasOwn(w.cost,g.priority!))) &&
     (g.work===undefined || g.work==='' || availableWorks(g).some(w=>w.id===g.work)) &&
     (g.preferred===undefined || g.preferred==='' || (g.tech.includes('stewards') &&
-       jobs.some(j=>j.id===g.preferred && unlocked(g,j.tech)))) &&
+       (legacyRole(g,g.preferred)||jobs.some(j=>j.id===g.preferred && unlocked(g,j.tech))))) &&
     !!g.workers &&
     Object.entries(g.workers).every(
       ([id, n]) =>
         count(n) &&
         Number.isInteger(n) &&
-        (retiredJobs.has(id) || jobs.some((j) => j.id === id && unlocked(g, j.tech))),
+        (retiredJobs.has(id) || legacyRole(g,id) || jobs.some((j) => j.id === id && unlocked(g, j.tech))),
     ) &&
     idlePeople(g)>=0
   );
@@ -2200,6 +2287,7 @@ export function validSave(value: unknown): value is Game {
 export const unlocked = (g: Game, t?: string) =>
   !t ||
   g.tech.includes(t) ||
+  (t==='construction'&&taskIds.some(id=>g.tech.includes(constructionTech[id]))) ||
   (t === 'clayworking' && g.tech.includes('pottery'));
 export const housing = (g: Game) => Math.min(10_000_000_000,Math.max(districtSize(g),
   10 + (knows(g,'city')?25:0) + (found(g,'spring') ? 2 : 0) +
@@ -2452,19 +2540,10 @@ export function heatSupply(g: Game, dt = 1) {
     bonus: demand > 0 ? (0.2 * used) / demand : 0,
   };
 }
-export function upgradingShelter(g: Game) {
-  return (
-    g.tech.includes('dwellings') &&
-    (g.upgradedShelters || 0) < (g.shelters || 0) &&
-    ['wood', 'clay', 'fibres'].every((k) => (g.stock[k] || 0) > 0)
-  );
-}
 export function jobInputs(g: Game, id: string): Record<string, number> {
   const method=methodFor(g,id);
   if(method)return method.input;
-  return id === 'shelterbuilder' && upgradingShelter(g)
-    ? { wood: 0.3, clay: 0.2, fibres: 0.1 }
-    : jobs.find((j) => j.id === id)?.input || {};
+  return jobs.find((j) => j.id === id)?.input || {};
 }
 export function herdActivity(g: Game, dt = 1) {
   const herd = g.herd;
@@ -2568,10 +2647,7 @@ function step(
     }
     let amount =
       workers * dt * bonus * (j.group === 'food' ? 1 + heat.bonus : 1);
-    const upgrading = j.id === 'shelterbuilder' && upgradingShelter(g);
     const inputs = jobInputs(g, j.id);
-    if (upgrading)
-      amount = Math.min(amount, (1 - (g.dwellingProgress || 0)) * 100);
     if (j.id === 'potter') {
       if (heat.potteryWork < workers * bonus - 1e-9) blocked?.push(j.id);
       amount = heat.potteryWork * dt;
@@ -2599,33 +2675,6 @@ function step(
       const manual=handWork?scale-(methodFor(g,j.id)?.extra||0)*(environment(g,j.id)?.factor??1):0;
       const output=v*(amount*scale+handWork*manual);
       if (outputLog) outputLog[j.id+'/'+k]=output/dt;
-      if (k === 'enclosures') {
-        g.herd ??= {
-          goats: 0,
-          establishment: 0,
-          enclosures: 0,
-          enclosureProgress: 0,
-        };
-        const progress = g.herd.enclosureProgress + output;
-        const completed = Math.floor(progress + 1e-9);
-        g.herd.enclosures += completed;
-        g.herd.enclosureProgress = Math.max(0, progress - completed);
-        continue;
-      }
-      if (k === 'shelters') {
-        if (upgrading) {
-          const progress = (g.dwellingProgress || 0) + output;
-          const completed = Math.floor(progress + 1e-9);
-          g.upgradedShelters = (g.upgradedShelters || 0) + completed;
-          g.dwellingProgress = Math.max(0, progress - completed);
-          continue;
-        }
-        const progress = (g.shelterProgress || 0) + output;
-        const completed = Math.floor(progress + 1e-9);
-        g.shelters = (g.shelters || 0) + completed;
-        g.shelterProgress = Math.max(0, progress - completed);
-        continue;
-      }
       g.stock[k] = Math.min(capacity(g, k), (g.stock[k] || 0) + output);
       if (g.produced) g.produced[k] = (g.produced[k] || 0) + output;
     }
@@ -2678,7 +2727,7 @@ function step(
     if(g.produced)g.produced.energy=(g.produced.energy||0)+.6*dt;
   }
   exchange(g,dt);
-  const construction=deliver(g,dt,foodReady,blocked);
+  const construction=construct(g,dt,foodReady,blocked);
   g.activity??={};
   if(knows(g,'preservation')&&g.stock.food>=250)g.activity.surplusTime=(g.activity.surplusTime||0)+dt;
   if(knows(g,'electricity')&&g.stock.energy>=500)g.activity.powerTime=(g.activity.powerTime||0)+dt;
@@ -2691,7 +2740,48 @@ function step(
   if(knows(g,'stars'))g.stars??=newColony();
   return construction;
 }
+const oldBuildJobs=['shelterbuilder','enclosurebuilder'];
+function legacyRole(g:Game,id:string){
+  return (id==='shelterbuilder'&&g.tech.includes('sheltermaking'))||
+    (id==='enclosurebuilder'&&g.tech.includes('animalkeeping'));
+}
+function mergeBuilders(g:Game):Game{
+  if(!oldBuildJobs.some(id=>id in g.workers||g.preferred===id||g.fallback===id||g.orders?.[id]||g.nodePositions?.[id])&&
+    g.construction)return g;
+  const n=structuredClone(g);
+  const crew=['builder',...oldBuildJobs];
+  const counts=crew.map(id=>n.workers[id]||0);
+  const sum=counts.reduce((a,b)=>a+b,0);
+  const max=Math.max(...counts);
+  const weight=(i:number)=>!counts[i]?0:counts[i]===max?4:counts[i]*3>=max?2:1;
+  if(sum)n.workers.builder=sum;
+  n.construction??={};
+  if(sum&&g.tech.includes('sheltermaking'))n.construction.shelters??={weight:weight(1)};
+  if(counts[1]&&n.dwellingProgress&&n.tech.includes('dwellings'))n.construction.upgrades??={weight:weight(1)};
+  if(counts[2])n.construction.enclosures??={weight:weight(2)};
+  if(counts[0])n.construction.project??={weight:weight(0)};
+  if(n.orders&&oldBuildJobs.some(id=>n.orders?.[id])){
+    const count=crew.reduce((total,id)=>{
+      const order=n.orders?.[id];
+      return total+(order?.percent?Math.floor(n.population*order.count/100):order?.count||0);
+    },0);
+    n.orders.builder={count:Math.min(count,100000000000)};
+  }
+  for(const id of oldBuildJobs){
+    delete n.workers[id];
+    if(n.orders)delete n.orders[id];
+    if(n.resting)delete n.resting[id];
+    if(n.preferred===id)n.preferred='builder';
+    if(n.fallback===id)n.fallback='builder';
+    if(n.nodePositions?.[id]){
+      n.nodePositions.builder??=n.nodePositions[id];
+      delete n.nodePositions[id];
+    }
+  }
+  return n;
+}
 export function advance(g: Game, seconds: number) {
+  g=mergeBuilders(g);
   if(!g.geography&&!g.surveyed?.length&&!expeditions(g).length)g={...g,geography:2};
   if(g.priority!==undefined)g={...g,priority:undefined};
   if(g.worldSeed===undefined)g={...g,worldSeed:(g.randomSeed??g.savedAt)>>>0};
@@ -2778,6 +2868,8 @@ export function visibleConcepts(g: Game): Set<string> {
     for(const key of Object.keys(c.stock))visible.add(key);
   }
   for(const k of luxuries)if(seen(k)>0)visible.add(k);
+  if(g.tech.includes('sheltermaking'))visible.add('shelters');
+  if(g.tech.includes('agriculture'))visible.add('publicworks');
   visible.delete('knowledge');
   visible.delete('thinker');
   visible.delete('elder');
@@ -2817,11 +2909,11 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
     );
   if (g.population >= housing(g))
     add(
-      visible.has('shelterbuilder') ? 'shelterbuilder' : 'population',
+      visible.has('shelters') ? 'builder' : 'population',
       districtSize(g)&&g.population>=districtSize(g)
         ? 'Expand regional capacity through Public works.'
-        : visible.has('shelterbuilder')
-        ? 'Population capacity reached—assign shelter builders.'
+        : visible.has('shelters')
+        ? 'Population capacity reached—prioritise shelters in Builders.'
         : 'Your camp has reached its population capacity.',
     );
   if(g.camps){
@@ -2846,7 +2938,7 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
       continue;
     }
     if(job.id==='builder'){
-      add('builder','Public works need more materials. Check the project supplies.');
+      add('builder','Construction needs supplies. Check the Builder priorities.');
       continue;
     }
     if (job.id === 'potter') {
@@ -2878,8 +2970,8 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
     if ((g.workers[id]||0)>env.limit && env.factor<.8)
       add(id, env.name+' at '+Math.round(env.factor*100)+'%. Reduce to '+env.limit+' workers or fewer to recover.');
   }
-  if (visible.has('shelterbuilder') && !visible.has('hideworker'))
-    add('shelterbuilder','Prepare hides by collecting 10 stone and hunting for 3 hides.');
+  if (visible.has('shelters') && !visible.has('hideworker'))
+    add('builder','Prepare hides by collecting 10 stone and hunting for 3 hides.');
   if (knows(g,'seeds') && !knows(g,'agriculture'))
     add('gatherer','Keep gathering wild grain to learn cultivation.');
   return needs;

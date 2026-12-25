@@ -1852,3 +1852,29 @@ progress::-webkit-progress-value {background-color:#83c8b3}
   .journal-count {font-size:12px}
   .journal-section {margin:22px 0 30px}
 }
+
+#public-works {scroll-margin-top:80px}
+.build-focus {margin:16px 0;color:#c0d0df}
+.build-caption {font:20px Georgia,serif;color:#f0d7aa}
+.build-focus p {font-size:13px;margin:7px 0 12px}
+.build-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}
+.build-task {min-width:0;padding:11px;border:1px solid #344c63;background:#0c192b;border-radius:12px}
+.build-label,.build-goal {display:flex;align-items:center;gap:6px;font-size:13px}
+.build-label strong {color:#eff3f5;font-weight:500;flex:1}
+.build-label span {color:#eaca91;font-size:12px}
+.build-label .line-art {color:#86d3c1;margin:0}
+.build-task small,.build-focus>small {display:block;font-size:12px;margin-top:6px;line-height:1.4}
+.build-task .build-warning {color:#efb371}
+.build-task progress {width:100%;display:block;height:6px;margin:8px 0;accent-color:#91d6c9}
+.build-priorities {display:grid;grid-template-columns:1fr 1fr 1.45fr 1fr;gap:2px;margin-top:10px}
+.build-priorities button,.build-goal select,.build-goal input,.open-works {
+  background:#14283e;border:1px solid #39536c;color:#cedeea;border-radius:6px;padding:5px 2px;
+  min-width:0;min-height:36px;font-size:12px
+}
+.build-priorities button[aria-pressed=true] {background:#244741;border-color:#7fcdba;color:#d4fff0}
+.build-priorities button:first-child[aria-pressed=true] {background:#354052;border-color:#8191a7;color:#fff}
+.build-goal {margin-top:10px}
+.build-goal select {flex:1}
+.build-goal input {width:33%;padding-left:6px}
+.open-works {padding:8px 12px}
+@media(pointer:coarse){.build-priorities button,.build-goal input,.build-goal select{min-height:44px}}

@@ -174,6 +174,7 @@ test('new villages produce no food until someone is assigned', () => {
 test('non-food jobs wait for positive food balance, regardless of stock', async () => {
   const { foodBalance } = await import('../lib/game.ts');
   let g = initialState();
+  g.randomSeed = 123456789; // No hunting discoveries that change the food balance.
   g.workers = { woodcutter: 1 };
   g.stock.food = 100;
   assert.equal(advance(g, 10).stock.wood, 0);
@@ -391,9 +392,9 @@ test('shelters unlock early and builders automatically add permanent capacity', 
   g.produced.wood = 3;
   g.produced.hides = 1;
   g = advance(g, 1);
-  assert.ok(visibleConcepts(g).has('shelterbuilder'));
+  assert.ok(visibleConcepts(g).has('builder'));
   g.settings = { showHuntingGuide: true, autoGrowth: false };
-  g.workers = { gatherer: 1, shelterbuilder: 1 };
+  g.workers = { gatherer: 1, builder: 1 };
   // Seed produces no incidental wood during this single step.
   g.randomSeed = 123456789;
   g.stock.wood = 20;
@@ -482,7 +483,8 @@ test('enclosures and herds establish automatically, grow within capacity, and su
   let g = initialState();
   g.tech = ['animalkeeping'];
   g.settings = { showHuntingGuide: true, autoGrowth: false };
-  g.workers = { hunter: 2, enclosurebuilder: 1 };
+  g.workers = { hunter: 2, builder: 1 };
+  g.construction.enclosures={weight:2};
   g.stock.wood = 20; g.stock.cord = 10;
   g = advance(g, 100);
   assert.equal(g.herd.enclosures, 1);
@@ -529,11 +531,11 @@ test('settlement needs respects capacity and no longer requests equipment', asyn
   assert.deepEqual(opening.map(n => n.node), ['population']);
   g = { ...g, paused: false, population: 10 };
   assert.ok(settlementNeeds(g).some(n => n.message.includes('capacity')));
-  assert.ok(!settlementNeeds(g).some(n => n.node === 'shelterbuilder'));
+  assert.ok(!settlementNeeds(g).some(n => n.node === 'builder'));
   g.tech = ['sheltermaking', 'woodworking'];
-  g.workers = { hunter: 2, shelterbuilder: 1 };
+  g.workers = { hunter: 2, builder: 1 };
   const needs = settlementNeeds(g);
-  assert.ok(needs.some(n => n.node === 'shelterbuilder'));
+  assert.ok(needs.some(n => n.node === 'builder'));
   assert.ok(!needs.some(n => n.node === 'sticks'));
   g.stock.sticks = 2;
   assert.ok(!settlementNeeds(g).some(n => n.node === 'sticks'));
@@ -554,7 +556,7 @@ test('raw hides require preparation before construction and older saves remain r
   g=advance(g,1);assert.ok(g.tech.includes('hidepreparation'));
   g.tech.push('sheltermaking');
   g.stock.wood = 10;
-  g.workers = { hunter: 1, shelterbuilder: 1 };
+  g.workers = { hunter: 1, builder: 1 };
   assert.equal(advance(g, 1).shelterProgress || 0, 0);
   g = assign(g, 'hideworker', 1);
   const next = advance(g, 1);
@@ -606,21 +608,23 @@ test('craft practice excludes blocked work and old discoveries stay unlocked', (
 });
 
 
-test('dwelling upgrades spend new materials, add capacity and fall back to basic shelters', async () => {
+test('dwelling upgrades spend new materials, add capacity and can be switched back to basic shelters', async () => {
   const { housing } = await import('../lib/game.ts');
   const g = initialState();
   g.randomSeed=123456789;
   g.tech = ['sheltermaking','dwellings'];
   g.settings = { showHuntingGuide: true, autoGrowth: false };
   g.shelters = 1;
-  g.workers = { hunter: 2, shelterbuilder: 1 };
+  g.workers = { hunter: 2, builder: 1 };
   g.stock.wood = 100; g.stock.clay = 20; g.stock.fibres = 10;
+  g.construction={shelters:{weight:0},upgrades:{weight:2}};
   const upgraded = advance(g, 100);
   assert.equal(upgraded.upgradedShelters, 1);
   assert.equal(upgraded.shelters, 1);
   assert.equal(housing(upgraded), 14);
   assert.ok(upgraded.stock.clay < 1e-8);
   g.stock.clay = 0; g.stock.preparedhides = 10;
+  g.construction={shelters:{weight:2},upgrades:{weight:0}};
   const fallback = advance(g, 100);
   assert.equal(fallback.shelters, 2);
   assert.equal(fallback.upgradedShelters || 0, 0);
@@ -1270,4 +1274,101 @@ test('discoveries open water travel without waiting for an era change',()=>{
  assert.equal(surveyRoutes(n).filter(r=>r.sea).length,3)
  n.produced.freight=150
  assert.ok(advance(n,1).tech.includes('navigation'))
+})
+
+function buildingVillage(){
+ const g=stable()
+ g.tech=['agriculture','sheltermaking','animalkeeping','dwellings']
+ g.population=16;g.workers={hunter:4,builder:12}
+ g.shelters=3
+ g.work='granary'
+ Object.assign(g.stock,{wood:250,stone:80,cord:100,preparedhides:50,clay:50,fibres:100})
+ g.construction={shelters:{weight:4},enclosures:{weight:2},project:{weight:2}}
+ return g
+}
+test('one crew splits 6/3/3, pays for work exactly once and retains all partial builds',()=>{
+ const g=buildingVillage()
+ const initial=structuredClone(g)
+ const rows=artGame.crewPreview(g)
+ assert.deepEqual(rows.map(r=>r.done),[6,0,3,3])
+ assert.deepEqual(g,initial)
+ assert.equal(workStatus(g).eta,200)
+ const n=advance(g,1)
+ assert.equal(n.shelterProgress,.06)
+ assert.equal(n.herd.enclosureProgress,.03)
+ assert.equal(n.delivered.granary.wood,.6)
+ assert.ok(Math.abs(n.stock.wood-247.6)<1e-8)
+ const off=artGame.setBuildRule(n,'shelters',{weight:0})
+ const resumed=advance(JSON.parse(JSON.stringify(off)),1)
+ assert.equal(resumed.shelterProgress,n.shelterProgress)
+ assert.ok(resumed.herd.enclosureProgress>n.herd.enclosureProgress)
+ assert.deepEqual(advance(off,40),advance(advance(off,10),30))
+ assert.ok(validSave(resumed))
+})
+test('timber shortage is shared proportionally and administration reallocates blocked labour',()=>{
+ const g=buildingVillage()
+ g.stock.wood=1.2
+ const n=advance(g,1)
+ assert.ok(Math.abs(n.shelterProgress-.03)<1e-9)
+ assert.ok(Math.abs(n.herd.enclosureProgress-.015)<1e-9)
+ assert.ok(Math.abs(n.delivered.granary.wood-.3)<1e-9)
+ assert.ok(n.stock.wood<1e-8)
+ g.stock.wood=50;g.stock.cord=0
+ assert.deepEqual(artGame.crewPreview(g).map(r=>r.done),[6,0,0,3])
+ g.tech.push('administration')
+ assert.deepEqual(artGame.crewPreview(g).map(r=>r.done),[8,0,0,4])
+ g.workers.hunter=0
+ const stopped=advance(g,2)
+ assert.equal(stopped.stock.wood,50)
+ assert.equal(stopped.shelterProgress,undefined)
+})
+test('stewards allow total and spare capacity targets and protect partial upgrades',()=>{
+ let g=buildingVillage()
+ const rule={weight:4,mode:'total',target:4}
+ assert.equal(artGame.setBuildRule(g,'shelters',rule),g)
+ assert.ok(!validSave({...g,construction:{shelters:rule}}))
+ g.tech.push('stewards','administration')
+ g.shelterProgress=.98
+ g=artGame.setBuildRule(g,'shelters',rule)
+ assert.equal(artGame.setBuildRule(g,'shelters',{weight:3}),g)
+ assert.equal(artGame.setBuildRule(g,'upgrades',{weight:2,mode:'spare',target:2}),g)
+ const n=advance(g,1)
+ assert.equal(n.shelters,4)
+ assert.equal(n.shelterProgress,0)
+ assert.ok(Math.abs(n.herd.enclosureProgress-.05)<1e-8)
+ assert.ok(Math.abs(n.delivered.granary.wood-1)<1e-8)
+ const spare=artGame.setBuildRule(g,'enclosures',{weight:4,mode:'spare',target:10})
+ assert.equal(advance(spare,90).herd.enclosures,2)
+ g.work='';g.construction={upgrades:{weight:4},shelters:{weight:0}}
+ const started=advance(g,1)
+ assert.equal(started.dwellingProgress,.12)
+ const pause=artGame.setBuildRule(started,'upgrades',{weight:0})
+ assert.equal(advance(pause,10).dwellingProgress,.12)
+ const done=advance(started,30)
+ assert.equal(done.upgradedShelters,2)
+ assert.ok(done.dwellingProgress>.49)
+ assert.ok(validSave(done))
+})
+test('older builder jobs merge even while paused, including staffing preferences and progress',()=>{
+ const g=buildingVillage()
+ delete g.construction
+ g.paused=true;g.tech.push('stewards','census','administration')
+ g.workers={builder:3,shelterbuilder:6,enclosurebuilder:3,hunter:4}
+ g.orders={builder:{count:3},shelterbuilder:{count:6},enclosurebuilder:{count:3}}
+ g.fallback='enclosurebuilder';g.preferred='shelterbuilder'
+ g.shelterProgress=.35;g.dwellingProgress=.6
+ g.herd={goats:2,establishment:1,enclosures:1,enclosureProgress:.2}
+ g.delivered={granary:{wood:60,stone:40}}
+ assert.ok(validSave(g))
+ const n=advance(g,30)
+ assert.deepEqual(n.workers,{hunter:4,builder:12})
+ assert.equal(n.orders.builder.count,12)
+ assert.equal(n.fallback,'builder');assert.equal(n.preferred,'builder')
+ assert.deepEqual(n.herd,g.herd);assert.deepEqual(n.delivered,g.delivered)
+ assert.equal(n.shelterProgress,.35);assert.equal(n.dwellingProgress,.6)
+ assert.equal(idlePeople(n),0)
+ assert.ok(validSave(n))
+ assert.deepEqual(advance(n,90),n)
+ for(const id of ['shelters','enclosures','publicworks','builder'])assert.ok(visibleConcepts(n).has(id))
+ for(const id of ['shelterbuilder','enclosurebuilder'])assert.ok(!visibleConcepts(n).has(id))
 })
