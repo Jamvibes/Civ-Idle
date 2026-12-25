@@ -34,6 +34,8 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import DiscoveryCelebrations from '@/components/discovery-celebrations';
+import LineArt, {Horizon} from '@/components/line-art';
+import {chapterArt} from '@/lib/line-art';
 import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
@@ -320,11 +322,11 @@ export default function Home() {
       <DiscoveryCelebrations key={mapSession} game={game} ready={ready} />
       <header className="topbar">
         <a href="./" className="brand">
-          <Landmark size={28} />
+          <LineArt id="emblem" size={39}/>
           <span>
             CIV<span className="brand-light">IDLE</span>
           </span>
-          <small>A CIVILIZATION IN THE MAKING</small>
+          <small>A CIVILISATION IN THE MAKING</small>
         </a>
         <div className="top-actions">
           <button
@@ -337,11 +339,11 @@ export default function Home() {
           <span className="save-dot" />
           {saveLabel}
           <button
-            className="icon-button"
+            className="icon-button clock-toggle"
             aria-label={game.paused ? 'Resume game' : 'Pause game'}
             onClick={() => act((g) => ({ ...g, paused: !g.paused }))}
           >
-            {game.paused ? <Play size={18} /> : <Pause size={18} />}
+            {game.paused ? <Play size={18} /> : <Pause size={18} />}<span>{game.paused?"Play":"Pause"}</span>
           </button>
           <button
             className="icon-button"
@@ -462,13 +464,13 @@ export default function Home() {
           </div>
         </AlertDialogContent>
       </AlertDialog>
-      <div className="era-strip">
+      <div className="era-strip" hidden={!era}>
         {eras.slice(0,era+1).map((e, i) => (
           <div
             key={e}
             className={i === era ? 'era current' : i < era ? 'era past' : 'era'}
           >
-            <span>{String(i + 1).padStart(2, '0')}</span>
+            <LineArt id={chapterArt[i]} size={19}/><span>{String(i + 1).padStart(2, '0')}</span>
             {e}
             {i < era && <ArrowRight size={13} />}
           </div>
@@ -484,7 +486,7 @@ export default function Home() {
             .map(([k, r]) => (
               <div className="resource" key={k}>
                 <span className="resource-symbol" style={{ color: r.color }}>
-                  {r.symbol}
+                  <LineArt id={k} size={28}/>
                 </span>
                 <div>
                   <strong>{r.name}</strong>
@@ -492,6 +494,7 @@ export default function Home() {
                     {fmt(game.stock[k] || 0)}{' '}
                     <span>/ {fmt(capacity(game, k))}</span>
                   </small>
+                  <progress aria-label={r.name+" in storage"} max={capacity(game,k)} value={game.stock[k]||0}/>
                 </div>
                 <span
                   className={`rate ${(rates[k] || 0) < 0 ? 'negative' : ''}`}
@@ -529,15 +532,13 @@ export default function Home() {
               </div>}
               {hint&&<p className="experiment">✦ {hint}</p>}
             </div>
-            <span className="era-seal">
-              <Landmark size={31} />
-            </span>
+            <Horizon era={era}/>
           </div>
           <div className="population-panel">
             <div>
               <span className="section-label">YOUR PEOPLE</span>
               <div className="population-number">
-                <Users size={25} />
+                <LineArt id="population" size={28}/>
                 <strong title={game.population.toLocaleString("en")}>{fmt(game.population)}</strong>
                 <span>/ {fmt(housing(game))} capacity</span>
               </div>
@@ -564,9 +565,9 @@ export default function Home() {
             </div>
           </div>
           <div className="notice" role="status">
-            <span>✦</span>
+            <LineArt id="stars" size={19}/>
             {game.paused
-              ? game.tech.length?'Time is paused. Resume to continue production.':'Time is paused. Assign people to Hunter or Gatherer, then press the play button above to begin.'
+              ? game.tech.length?'Time is paused. Resume to continue production.':'Paused. Choose a job on the map, assign workers and press Play.'
               : notice}
           </div>
           {report&&<section className="public-works return-log" aria-label="Offline progress">
@@ -575,7 +576,7 @@ export default function Home() {
             {report.notes.length?report.notes.map((line,i)=><p key={i}>{line}</p>):<p>No major changes. Check storage and worker assignments.</p>}
           </section>}
           {tab!=='world'&&(options.length>0||game.trip||!!game.surveyed?.length)&&<button className="world-link" onClick={()=>setTab('world')}>
-            <span>◎ World · {game.trip?currentRoute?.name+' · '+duration(Math.ceil(game.trip.left*2/explorers(game)))+' left':options.length?options.length+' routes to explore':(game.surveyed?.length||0)+' territories surveyed'}</span>
+            <span><LineArt id="compass" size={19}/> World · {game.trip?currentRoute?.name+' · '+duration(Math.ceil(game.trip.left*2/explorers(game)))+' left':options.length?options.length+' routes to explore':(game.surveyed?.length||0)+' territories surveyed'}</span>
             <span>{regionalPeople(game)?regionalPeople(game)+' regional residents · ':''}Open map →</span>
           </button>}
           {(['mars','stars'] as const).map(world=>{
@@ -585,7 +586,7 @@ export default function Home() {
             const edit=(change:(old:Colony)=>Colony)=>act(g=>g[world]?{...g,[world]:change(g[world]!)}:g);
             const labels={solar:'Solar power',ice:'Ice extraction',oxygen:'Oxygen',crops:'Greenhouses',construction:'Habitats',science:'Research'};
             return <details className="public-works" key={world}>
-              <summary>{world==='mars'?'Mars':'New Sun'} · {c.people.toLocaleString('en')} settlers · {rate.independent?'Self-sufficient':c.imports?'Supply route on':'Needs attention'}</summary>
+              <summary><LineArt id={world==='mars'?'orbit':'stars'} size={20}/> {world==='mars'?'Mars':'New Sun'} · {c.people.toLocaleString('en')} settlers · {rate.independent?'Self-sufficient':c.imports?'Supply route on':'Needs attention'}</summary>
               <p>Earth continues working. Supply power first, then extract ice for oxygen and crops. Empty reserves pause construction and research. Reassign settlers to recover.</p>
               <div className="colony-stats">
                 <div><strong>Power</strong> {fmt(rate.power*100)}%<progress max={1} value={rate.power}/></div>
@@ -610,7 +611,7 @@ export default function Home() {
           })}
           {game.tech.includes('agriculture') && (
             <details className="public-works">
-              <summary>Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'}{progress?' · '+progress.percent+'% delivered':''} · {availableWorks(game).length} available
+              <summary><LineArt id="shelterbuilder" size={20}/> Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'}{progress?' · '+progress.percent+'% delivered':''} · {availableWorks(game).length} available
                 {!!progress?.short.length&&<span className="slow-work"> · Low supply of {progress.short.map(k=>resources[k].name).join(', ')}</span>}
               </summary>
               {game.tech.includes('stewards') && (
@@ -653,7 +654,7 @@ export default function Home() {
               <p>One project at a time. Materials flow in over at least three minutes. Switching projects keeps deliveries.</p>
               {availableWorks(game).sort((a,b)=>Number(b.id===game.work)-Number(a.id===game.work)).map(w=>(
                 <section key={w.id}>
-                  <button onClick={()=>act(g=>chooseWork(g,g.work===w.id?'':w.id))}>
+                  <LineArt id={w.id} size={32}/> <button onClick={()=>act(g=>chooseWork(g,g.work===w.id?'':w.id))}>
                     {game.work===w.id?'Pause':game.delivered?.[w.id]?'Resume':'Start'} · {w.name}
                   </button>
                   <p>{w.effect}</p>
@@ -704,15 +705,15 @@ export default function Home() {
           <Tabs value={tab} onValueChange={value=>setTab(String(value))}>
             <TabsList variant="line" className="main-tabs">
               <TabsTrigger value="workers">
-                <Network /> Settlement map
+                <LineArt id="stars" size={19}/> Settlement map
               </TabsTrigger>
-              <TabsTrigger value="world">World</TabsTrigger>
+              <TabsTrigger value="world"><LineArt id="compass" size={19}/> World</TabsTrigger>
               <TabsTrigger value="research">
-                <FlaskConical /> Discoveries{' '}
+                <LineArt id="chemist" size={19}/> Discoveries{' '}
                 <span className="tab-count">{game.tech.length}</span>
               </TabsTrigger>
               <TabsTrigger value="compendium">
-                <BookOpen /> Compendium
+                <LineArt id="learning" size={19}/> Compendium
               </TabsTrigger>
             </TabsList>
             <TabsContent value="workers">
@@ -760,11 +761,11 @@ export default function Home() {
                                 className="tech-card complete"
                                 key={e.id}
                               >
-                                <h3>{e.name}</h3>
+                                <LineArt id={e.id} size={40}/><h3>{e.name}</h3>
                                 <p>{e.description}</p>
                                 <small>
-                                  Discovered by{' '}
-                                  {e.job === 'hunter' ? 'hunters' : 'gatherers'}
+                                  Found by{' '}
+                                  {e.job === 'hunter' ? 'hunters' : 'gatherers'}{routes.some(r=>r.find===e.id)?' or scouts':''}
                                 </small>
                               </article>
                             ))}
@@ -798,7 +799,7 @@ export default function Home() {
                         className={`tech-card ${done ? 'complete' : ''}`}
                         key={t.id}
                       >
-                        <span className="eyebrow">{eras[t.era]}{game.milestones?.[t.id]!==undefined?' · '+duration(game.milestones[t.id]):''}</span>
+                        <LineArt id={t.id} size={40}/><span className="eyebrow">{eras[t.era]}{game.milestones?.[t.id]!==undefined?' · '+duration(game.milestones[t.id]):''}</span>
                         <h3>
                           {t.name}
                           {done && ' ✓'}
@@ -834,7 +835,7 @@ export default function Home() {
       </main>
       <footer>
         CIV IDLE <span>From camp to the stars.</span>
-        <span>World map preview · Local autosave · 8h offline progress</span>
+        <span>Constellation update · Local autosave · 8h offline progress</span>
       </footer>
     </div>
   );

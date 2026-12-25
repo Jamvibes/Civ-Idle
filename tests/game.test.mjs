@@ -1100,3 +1100,25 @@ test('relays consume only spare capacity at the receiving village',()=>{
  n=configureCamp(n,'bend',{people:0})
  assert.equal(tradeReport(n).bank.via,0)
 })
+
+import * as artGame from '../lib/game.ts';
+import { drawings, associations, chapterArt, drawing } from '../lib/line-art.ts';
+
+test('Every settlement job and resource has distinct artwork', () => {
+  const nodes = new Set([...artGame.jobs.map(j => j.id), ...Object.keys(artGame.resources),
+    'population', 'goats', 'enclosures', 'shelters', 'heat', 'cooking']);
+  for (const id of nodes) {
+    assert.ok(drawings[id], id);
+    assert.equal(drawing(id), drawings[id], id);
+  }
+  assert.equal(new Set([...nodes].map(id => drawing(id)[0])).size, nodes.size);
+});
+
+test('World regions, chapters, discoveries and projects all resolve to intended artwork', () => {
+  const entries = [...artGame.technologies, ...artGame.compendium, ...artGame.works,
+    ...artGame.atlas(artGame.initialState())];
+  for (const id of [...entries.map(e => e.id), ...chapterArt]) {
+    const key = id.replace(/2$/, '');
+    assert.ok(drawings[associations[key] || key], id);
+  }
+});

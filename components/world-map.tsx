@@ -1,4 +1,5 @@
 'use client';
+import LineArt from '@/components/line-art';
 import { useState } from 'react';
 import {
   type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
@@ -12,7 +13,6 @@ const label=(k:string)=>resources[k]?.name||k;
 const style:Record<string,string>={
   bank:'earth',bend:'water',coast:'water',lake:'water',ridge:'rock',peaks:'rock',grass:'grain'
 };
-const signs:Record<string,string>={earth:'◆',water:'≈',rock:'▲',grain:'✧',forest:'♠'};
 const home={id:'home',x:360,y:262,name:'Home'};
 type Props={game:Game;onChange:(fn:(g:Game)=>Game)=>void;openHome:()=>void};
 
@@ -72,7 +72,7 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
               </g>
             })}
           </svg>
-          <button className="atlas-node capital" aria-pressed={selected==='home'} onClick={()=>select('home')}><b>⌂</b>Home<small>{fmt(g.population-regionalPeople(g))}</small></button>
+          <button className="atlas-node capital" aria-pressed={selected==='home'} onClick={()=>select('home')}><LineArt id="home"/>Home<small>{fmt(g.population-regionalPeople(g))}</small></button>
           {visible.map(p=>{
             const kind=style[p.id]||'forest',known=explored(p.id);
             const local=g.camps?.[p.id];
@@ -80,9 +80,9 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
               className={'atlas-node '+(known?kind:'fog')+' '+color(p.id)}
               aria-label={known?p.name:routes.find(r=>r.id===p.id)?.name} aria-pressed={selected===p.id}
               onClick={()=>select(p.id)}>
-              <b>{known?signs[kind]:active?.id===p.id?'…':'?'}</b>
+              {known?<LineArt id={p.id}/>:active?.id===p.id?<LineArt id="compass"/>:<b>?</b>}
               {title(p)}
-              {local&&<small>{local.people} · {resources[local.product]?.symbol}</small>}
+              {local&&<small>{local.people} <LineArt id={local.product} size={12}/></small>}
             </button>
           })}
         </div>
@@ -98,12 +98,12 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
             <p>Select a circle to explore. Surveying reveals terrain and deposits. A permanent outpost needs village traditions and 30 residents.</p>
             <p>{regionalPeople(g)} residents in outposts · {explorers(g)} exploring</p>
             {land.filter(p=>g.camps?.[p.id]).map(p=><button className="atlas-row" key={p.id} onClick={()=>select(p.id)}>
-              {p.name} · {label(flows[p.id].good)} <span className={color(p.id)}>{fmt(flows[p.id].sent)}/s</span>
+              <LineArt id={p.id} size={22}/> {p.name} · {label(flows[p.id].good)} <span className={color(p.id)}>{fmt(flows[p.id].sent)}/s</span>
             </button>)}
           </>}
           <button onClick={openHome}>Return to settlement</button>
         </>:route&&!explored(d.id)?<>
-          <h3>{route.name}</h3>
+          <h3><LineArt id="compass"/> {route.name}</h3>
           <p>{d.distance} travel stages · survey for {compendium.find(x=>x.id===route.find)?.name}</p>
           <p>Permanent bonus · {jobs.find(j=>j.id===route.role)?.name} +{route.bonus*100}% of base</p>
           {g.trip?.id===d.id?<><progress value={route.seconds-g.trip.left} max={route.seconds} aria-label="Survey progress"/>
@@ -116,7 +116,7 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
               {idle<team&&<p>Release {team-idle} more from the settlement.</p>}
             </>}
         </>:<>
-          <h3>{d.name}</h3>
+          <h3><LineArt id={d.id}/> {d.name}</h3>
           <p>{d.terrain} · {d.distance} travel stages · {d.richness}% yield</p>
           <p>{specialties(g,d).map(label).join(' · ')}{d.goods.some(k=>!specialties(g,d).includes(k))?' · Further deposits unknown':''}</p>
           {route&&<small>Survey bonus · {jobs.find(j=>j.id===route.role)?.name} +{route.bonus*100}%</small>}

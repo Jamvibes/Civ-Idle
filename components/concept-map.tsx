@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import LineArt from '@/components/line-art';
 import { separateNodes } from '@/lib/node-layout';
 import { Input } from '@/components/ui/input';
 import {
@@ -94,7 +95,10 @@ export default function ConceptMap({
   const needs = ready ? settlementNeeds(game) : [];
   const showNeeds = game.settings?.showSettlementNeeds !== false;
   const showSidebar = selected !== null || showHuntingGuide;
-  const [zoom, setZoom] = useState(0.8);
+  const [zoom, setZoom] = useState(1);
+  useEffect(()=>{
+    if(window.matchMedia('(max-width: 720px)').matches)setZoom(Math.max(.6,Math.min(.95,(viewport.current?.clientWidth||360)/480)));
+  },[]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [moving, setMoving] = useState<Concept | null>(null);
@@ -333,28 +337,22 @@ export default function ConceptMap({
     const j = jobs.find((j) => j.id === id);
     return !!j && !unlocked(game, j.tech);
   };
-  const icon = (id: string) => {
-    const j = jobs.find((j) => j.id === id);
-    return id === 'population' ? (
-      <Users />
-    ) : id === 'knapper' ? (
-      <Hand />
-    ) : j ? (
-      j.group === 'food' ? (
-        <Sprout />
-      ) : j.group === 'gather' ? (
-        <Pickaxe />
-      ) : j.group === 'knowledge' ? (
-        <BookOpen />
-      ) : (
-        <Hammer />
-      )
-    ) : (
-      <span className="concept-symbol">
-        {resources[id]?.symbol || (id === 'shelters' ? '⌂' : '♨')}
-      </span>
-    );
-  };
+  const shown=positions.filter(n=>visible.has(n.id)||collapsed.some(group=>group.members[0].id===n.id));
+  const width=Math.max(480,...shown.map(n=>n.x+92));
+  const height=Math.max(420,...shown.map(n=>n.y+92));
+  const viewport=useRef<HTMLDivElement>(null);
+  const results=shown.filter(n=>visible.has(n.id)&&matches(n.id));
+  function locate(id:string){
+    setSelected(id);
+    requestAnimationFrame(()=>document.getElementById('concept-'+id)?.scrollIntoView({block:'nearest',inline:'nearest'}));
+  }
+  function changeZoom(next:number){
+    const el=viewport.current;
+    if(!el)return;
+    const x=(el.scrollLeft+el.clientWidth/2)/zoom,y=(el.scrollTop+el.clientHeight/2)/zoom;
+    setZoom(next);
+    requestAnimationFrame(()=>el.scrollTo(x*next-el.clientWidth/2,y*next-el.clientHeight/2));
+  }
   return (
     <section
       className="concept-explorer"
@@ -364,15 +362,14 @@ export default function ConceptMap({
         <div>
           <h2>Your living settlement</h2>
           <p>
-            Drag nodes to organise them. Select one to follow its connections.
-            Shift + arrow keys also moves a focused node.
+            Drag circles to arrange them, or use Shift and the arrow keys.
           </p>
         </div>
         <div className="map-zoom">
           <button
             aria-label="Zoom out"
             disabled={zoom <= 0.5}
-            onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}
+            onClick={() => changeZoom(Math.max(.5,zoom-.1))}
           >
             −
           </button>
@@ -380,14 +377,15 @@ export default function ConceptMap({
           <button
             aria-label="Zoom in"
             disabled={zoom >= 1.3}
-            onClick={() => setZoom((z) => Math.min(1.3, z + 0.1))}
+            onClick={() => changeZoom(Math.min(1.3,zoom+.1))}
           >
             +
           </button>
           <button
             aria-label="Reset map view"
             onClick={() => {
-              setZoom(0.8);
+              setZoom(Math.max(.6,Math.min(1,(viewport.current?.clientWidth||480)/480)));
+              viewport.current?.scrollTo(0,0);
               setSelected(null);
             }}
           >
@@ -395,73 +393,17 @@ export default function ConceptMap({
           </button>
         </div>
       </div>
-      {ready && showNeeds && (
-        <section className="settlement-needs" aria-label="Settlement needs">
-          <div className="needs-heading">
-            <strong>Settlement needs</strong>
-            <button
-              onClick={() =>
-                onChange((g) => ({
-                  ...g,
-                  settings: {
-                    showHuntingGuide: g.settings?.showHuntingGuide ?? true,
-                    ...g.settings,
-                    showSettlementNeeds: false,
-                  },
-                }))
-              }
-            >
-              Hide
-            </button>
-          </div>
-          {game.paused && (
-            <p>
-              Time is paused. Assign workers, then press Play to see production
-              needs.
-            </p>
-          )}
-          {needs.length ? (
-            <div className="needs-items">
-              {needs.map((need, i) => (
-                <button
-                  key={`${need.node}-${i}`}
-                  onClick={() => {
-                    setFolded([]); setSelected(need.node);
-                    setQuery('');
-                    setCategory('all');
-                    requestAnimationFrame(() =>
-                      document
-                        .getElementById(`concept-${need.node}`)
-                        ?.scrollIntoView({
-                          block: 'nearest',
-                          inline: 'nearest',
-                        }),
-                    );
-                  }}
-                >
-                  {need.message} <ArrowRight size={14} />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p>
-              {game.paused
-                ? 'Your people are assigned.'
-                : 'No immediate needs detected.'}
-            </p>
-          )}
-        </section>
-      )}
       {!query.trim()&&category==='all'&&groups.length>0&&<div className="industry-folds">
         {groups.map(({label})=><button key={label} aria-expanded={!folded.includes(label)} onClick={()=>toggle(label)}>
           {folded.includes(label)?'+':'−'} {label}
         </button>)}
       </div>}
-      <div className="map-search-tools">
+      {shown.length>5&&<div className="map-search-tools">
         <Input
           aria-label="Search discovered nodes"
           placeholder="Search discovered nodes…"
           value={query}
+          onKeyDown={e=>{if(e.key==='Enter'&&results.length)locate(results[0].id)}}
           onChange={(e) => setQuery(e.target.value)}
         />
         {['all', 'resources', 'occupations', 'people'].map((c) => (
@@ -474,7 +416,7 @@ export default function ConceptMap({
           </button>
         ))}
         <span role="status">
-          {positions.filter((n) => visible.has(n.id) && matches(n.id)).length}{' '}
+          {results.length}{' '}
           matches
         </span>
         <button
@@ -491,35 +433,20 @@ export default function ConceptMap({
         >
           Reset layout
         </button>
-      </div>
-      <div className="map-legend">
-        <span>
-          <i className="legend-work" /> Work
-        </span>
-        <span>
-          <i className="legend-resource" /> Resources
-        </span>
-        <span className="in-color">→ Into selected</span>
-        <span className="out-color">→ Out of selected</span>
-        <span>Dashed → productivity effect</span>
-      </div>
+        {query.trim()&&results.slice(0,5).map(n=><button key={n.id} onClick={()=>locate(n.id)}>{name(n.id)}</button>)}
+      </div>}
       <div className={`map-body${showSidebar ? '' : ' map-body-expanded'}`}>
         <div
+          ref={viewport}
           className="map-scroll"
           tabIndex={0}
           aria-label="Scrollable concept map. Use arrow keys or scroll to explore."
         >
-          <div style={{ width: 2800 * zoom, height: 1500 * zoom }}>
+          <div className="chart-frame" style={{width:width*zoom,height:height*zoom}}>
             <div
               className="concept-canvas"
               style={{ transform: `scale(${zoom})` }}
             >
-              <span className="map-region" style={{ left: 70, top: 20 }}>
-                LAND & LIVELIHOOD
-              </span>
-              <span className="map-region" style={{ left: 760, top: 20 }}>
-                CRAFT & COMMUNITY
-              </span>
               <svg
                 className="concept-lines"
                 viewBox="0 0 2800 1500"
@@ -544,7 +471,7 @@ export default function ConceptMap({
                             ? '#e0ad7c'
                             : c === 'out'
                               ? '#97cfb1'
-                              : '#4c6662'
+                              : '#7996b2'
                         }
                       />
                     </marker>
@@ -571,19 +498,24 @@ export default function ConceptMap({
                           ? 'out'
                           : 'quiet';
                     return (
+                      <g key={`${e.from}-${e.to}-${i}`}>
                       <path
-                        key={`${e.from}-${e.to}-${i}`}
                         d={`M ${a.x + (dx / len) * r} ${a.y + (dy / len) * r} L ${b.x - (dx / len) * r} ${b.y - (dy / len) * r}`}
                         className={`connection ${focus} ${e.kind === 'effect' ? 'effect' : ''} ${selected && focus === 'quiet' ? 'faded' : ''}`}
                         markerEnd={`url(#arrow-${focus})`}
                       />
+                      {len>164 && (focus!=='quiet'||(!selected && visible.size<=10)) &&
+                        <path transform={`translate(${(a.x+b.x)/2} ${(a.y+b.y)/2})`}
+                          d="M0 -5L1.4 -1.4L5 0L1.4 1.4L0 5L-1.4 1.4L-5 0L-1.4 -1.4Z"
+                          fill={focus==='quiet'?'#afd4f1':'#f4d69c'}/>}
+                      </g>
                     );
                   })}
               </svg>
               {collapsed.map(({label,members})=>(
                 <button key={label} className="concept-node work-node" style={{left:members[0].x,top:members[0].y}}
                   onClick={()=>toggle(label)}>
-                  <strong>+ {label}</strong>
+                  <LineArt id={label}/><strong>+ {label}</strong>
                   <small>{members.reduce((n,m)=>n+(game.workers[m.id]||0),0)} workers</small>
                   <small>{members.filter(m=>blocked.includes(m.id)).length} blocked</small>
                 </button>
@@ -604,7 +536,7 @@ export default function ConceptMap({
                         {
                           left: n.x,
                           top: n.y,
-                          '--node-color': r?.color || '#a4c4b2',
+                          '--node-color': r?.color || (n.id==='population'?'#ecc481':j?'#8edbce':'#dcb987'),
                         } as CSSProperties
                       }
                       aria-pressed={selected === n.id}
@@ -721,7 +653,7 @@ export default function ConceptMap({
                           }}
                         />
                       )}
-                      {locked ? <LockKeyhole size={20} /> : icon(n.id)}
+                      {locked ? <LockKeyhole size={20} /> : <LineArt id={n.id} size={38}/>}
                       <strong>{name(n.id)}</strong>
                       <small>
                         {locked
@@ -766,21 +698,18 @@ export default function ConceptMap({
                     <X size={16} /> Hide guide
                   </button>
                   <span className="eyebrow">FOLLOW THE CONNECTIONS</span>
-                  <h3>Give your people their first jobs.</h3>
+                  <h3>Choose a first job.</h3>
                   <p>
-                    Your village starts paused. Select Hunter or Gatherer and
-                    assign a few people using the worker slider. Then press the
-                    play button at the top to unpause and begin collecting food.
+                    Assign people with the slider. Hunters bring back hides. Gatherers find grain and wood. Both supply food.
                   </p>
-                  <button onClick={() => setSelected('hunter')}>
-                    Explore hunting <ArrowRight size={17} />
+                  <button onClick={() => locate('hunter')}>
+                    <LineArt id="hunter" size={23}/> Hunter <ArrowRight size={17} />
                   </button>
-                  <button onClick={() => setSelected('gatherer')}>
-                    Explore gathering <ArrowRight size={17} />
+                  <button onClick={() => locate('gatherer')}>
+                    <LineArt id="gatherer" size={23}/> Gatherer <ArrowRight size={17} />
                   </button>
                   <p className="map-hint">
-                    Click any circle. Then follow a connected concept from this
-                    panel.
+                    Select a circle to trace what it needs and what it produces.
                   </p>
                 </div>
               ) : (
@@ -803,7 +732,7 @@ export default function ConceptMap({
                     <X size={18} />
                   </button>
                 </div>
-                <h3>{name(selected)}</h3>
+                <div className="selected-title"><LineArt id={selected} size={36}/><h3>{name(selected)}</h3></div>
                 <p>
                   {(job?.id === 'shelterbuilder' &&
                   game.tech.includes('dwellings')
@@ -952,11 +881,11 @@ export default function ConceptMap({
                         <button
                           key={i}
                           onClick={() =>
-                            setSelected(e.to === selected ? e.from : e.to)
+                            locate(e.to === selected ? e.from : e.to)
                           }
                         >
                           <span>
-                            {name(e.to === selected ? e.from : e.to)}{' '}
+                            <LineArt id={e.to===selected?e.from:e.to} size={20}/>{name(e.to === selected ? e.from : e.to)}{' '}
                             <ArrowRight size={14} />
                           </span>
                           <small>
@@ -983,6 +912,74 @@ export default function ConceptMap({
           </aside>
         )}
       </div>
+      {selected&&<div className="map-legend">
+        <span>
+          <i className="legend-work" /> Work
+        </span>
+        <span>
+          <i className="legend-resource" /> Resources
+        </span>
+        <span className="in-color">→ Into selected</span>
+        <span className="out-color">→ Out of selected</span>
+        <span>Dashed → productivity effect</span>
+      </div>}
+      {ready && showNeeds && !game.paused && needs.length>0 && (
+        <section className="settlement-needs" aria-label="Settlement needs">
+          <div className="needs-heading">
+            <strong>Settlement needs</strong>
+            <button
+              onClick={() =>
+                onChange((g) => ({
+                  ...g,
+                  settings: {
+                    showHuntingGuide: g.settings?.showHuntingGuide ?? true,
+                    ...g.settings,
+                    showSettlementNeeds: false,
+                  },
+                }))
+              }
+            >
+              Hide
+            </button>
+          </div>
+          {game.paused && (
+            <p>
+              Time is paused. Assign workers, then press Play to see production
+              needs.
+            </p>
+          )}
+          {needs.length ? (
+            <div className="needs-items">
+              {needs.map((need, i) => (
+                <button
+                  key={`${need.node}-${i}`}
+                  onClick={() => {
+                    setFolded([]); setSelected(need.node);
+                    setQuery('');
+                    setCategory('all');
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById(`concept-${need.node}`)
+                        ?.scrollIntoView({
+                          block: 'nearest',
+                          inline: 'nearest',
+                        }),
+                    );
+                  }}
+                >
+                  {need.message} <ArrowRight size={14} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p>
+              {game.paused
+                ? 'Your people are assigned.'
+                : 'No immediate needs detected.'}
+            </p>
+          )}
+        </section>
+      )}
     </section>
   );
 }
