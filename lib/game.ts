@@ -640,7 +640,7 @@ function tradeStep(g:Game,dt:number,report?:Record<string,Flow>){
   const spare:Record<string,number>={};
   // Sites are ordered upstream of their dependants. Relays use remaining space only.
   for(const d of land){
-    const c=g.camps[d.id];
+    const c:Camp|undefined=g.camps[d.id];
     if(!c)continue;
     const {output,limit}=campRates(c,d);
     const food=c.people*.15;
@@ -2348,7 +2348,7 @@ export function foodBalance(g: Game, cooking = true) {
   const herd = herdActivity(g);
   let rate = -g.population * 0.15 + herd.output - herd.feed;
   if(g.camps)for(const d of atlas(g)){
-    const c=g.camps[d.id];
+    const c:Camp|undefined=g.camps[d.id];
     if(c?.product==='food'){
       const flow=campRates(c,d);
       rate+=Math.min(flow.limit,flow.output);
