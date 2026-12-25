@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   initialState as pausedInitialState,
-  assign,
+  assign, setOrder,
   recruit,
   advance,
   build,
@@ -719,11 +719,12 @@ test('axes require practice and materials without using up a supply',()=>{
 })
 test('all discoveries reachable with manual staffing from five people',()=>{
  let g=initialState();g.randomSeed=123456789;g.workers={hunter:2,gatherer:3}
- for(let i=0;i<810;i++){
+ for(let i=0;i<3500&&!g.tech.includes('modern');i++){
   if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
   g=advance(g,10)
-  for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe']){
-   if(visibleConcepts(g).has(id)&&!g.workers[id])g=assign(g,id,1)
+  for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer']){
+   const goal=g.tech.includes('city')?({farmer:5,scribe:2,claydigger:2,miner:3,burner:2,woodcutter:3,scholar:2,smith:2,steelworker:2}[id]||1):1
+   if(visibleConcepts(g).has(id)&&(g.workers[id]||0)<goal)g=assign(g,id,1)
   }
  }
  g=advance(g,4500)
@@ -817,4 +818,47 @@ test('public works run offline exactly as live and pause with the village',()=>{
  let live=g
  for(let i=0;i<200;i++)live=advance(live,1)
  assert.deepEqual(advance(g,200),live)
+})
+
+test('staffing is optional and percentage rules require bureaucracy',()=>{
+ const g=stable()
+ assert.equal(setOrder(g,'hunter',{count:2}),g)
+ g.tech=['census']
+ assert.equal(setOrder(g,'hunter',{count:40,percent:true}),g)
+ assert.equal(advance(setOrder(g,'hunter',{count:2}),5).workers.hunter,2)
+ g.tech.push('bureaucracy')
+ const n=advance(setOrder(g,'hunter',{count:40,percent:true}),5)
+ assert.equal(n.workers.hunter,2)
+ assert.ok(validSave(n))
+})
+test('stock ceilings lend workers and reclaim them when stock falls',()=>{
+ const g=stable()
+ g.tech=['census','accounting','administration']
+ g.fallback='gatherer';g.workers={hunter:2};g.stock.food=200
+ const n=advance(setOrder(g,'hunter',{count:2,ceiling:100}),5)
+ assert.equal(n.workers.hunter,0)
+ assert.equal(n.workers.gatherer,5)
+ n.stock.food=0
+ const m=advance(n,5)
+ assert.equal(m.workers.hunter,2)
+ assert.equal(m.workers.gatherer,3)
+ assert.ok(validSave(m))
+})
+test('market exchanges preserve reserves and freight costs offline',()=>{
+ const g=stable()
+ g.completed=['market'];g.stock.wood=106;g.stock.freight=1
+ g.trade={from:'wood',to:'stone',reserve:100}
+ const n=advance(g,20)
+ assert.equal(n.stock.wood,100)
+ assert.equal(n.stock.stone,2)
+ assert.ok(Math.abs(n.stock.freight-.8)<1e-6)
+ assert.deepEqual(advance(advance(g,10),10),n)
+})
+test('deep mining needs simultaneous practice',()=>{
+ const g=stable()
+ g.tech=['prospecting'];g.population=12;g.workers={hunter:4,gatherer:4,miner:2}
+ const n=advance(g,240)
+ assert.ok(!n.tech.includes('deepMining'))
+ n.workers.miner=3
+ assert.ok(advance(n,121).tech.includes('deepMining'))
 })

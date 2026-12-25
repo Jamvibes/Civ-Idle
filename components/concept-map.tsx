@@ -20,7 +20,7 @@ import {
   resources,
   technologies,
   unlocked,
-  visibleConcepts,
+  visibleConcepts, teamSize, setOrder,
   waitingForFood,
   assign,
   capacity,
@@ -118,7 +118,7 @@ export default function ConceptMap({
       : saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)
         ? {
             id: n.id,
-            x: Math.max(70, Math.min(1730, saved.x)),
+            x: Math.max(70, Math.min(2730, saved.x)),
             y: Math.max(70, Math.min(1430, saved.y)),
           }
         : n;
@@ -194,6 +194,24 @@ export default function ConceptMap({
         concepts[id]?.name ||
         id;
   const visible = visibleConcepts(game);
+  const [folded,setFolded]=useState<string[]>([]);
+  const groups=Object.entries({
+    Fields:['farmer','fisher','animalkeeper','goats','enclosures','enclosurebuilder'],
+    Crafts:['fibrecollector','fibres','cordmaker','cord','tanner','hideworker','clothing','preparedhides'],
+    Metals:['miner','ore','burner','charcoal','smelter','copper','founder','bronze','tinwasher','tin','smith','iron'],
+    Industry:['wright','parts','collier','coal','steelworker','steel','generator','energy'],
+    Research:['scribe','tablets','scholar','learning','technician','circuits','programmer','compute']
+  }).map(([label,ids])=>({label,members:positions.filter(n=>ids.includes(n.id)&&visible.has(n.id))}))
+    .filter(group=>group.members.length>=3);
+  const collapsed=groups.filter(group=>folded.includes(group.label)&&!query.trim()&&category==='all');
+  for(const group of collapsed) for(const node of group.members)visible.delete(node.id);
+  const toggle=(label:string)=>{
+    setSelected(null);
+    setFolded(prev=>prev.includes(label)?prev.filter(x=>x!==label):[...prev,label]);
+  };
+  const order=game.orders?.[job?.id||'']||{count:0};
+  const product=job?Object.keys(job.output)[0]:'';
+  const ingredient=job?Object.keys(job.input)[0]:'';
   const availableJobs = jobs.filter((j) => visible.has(j.id));
   const matches = (id: string) =>
     name(id).toLowerCase().includes(query.trim().toLowerCase()) &&
@@ -406,7 +424,7 @@ export default function ConceptMap({
                 <button
                   key={`${need.node}-${i}`}
                   onClick={() => {
-                    setSelected(need.node);
+                    setFolded([]); setSelected(need.node);
                     setQuery('');
                     setCategory('all');
                     requestAnimationFrame(() =>
@@ -432,6 +450,11 @@ export default function ConceptMap({
           )}
         </section>
       )}
+      {!query.trim()&&category==='all'&&groups.length>0&&<div className="industry-folds">
+        {groups.map(({label})=><button key={label} aria-expanded={!folded.includes(label)} onClick={()=>toggle(label)}>
+          {folded.includes(label)?'+':'−'} {label}
+        </button>)}
+      </div>}
       <div className="map-search-tools">
         <Input
           aria-label="Search discovered nodes"
@@ -484,7 +507,7 @@ export default function ConceptMap({
           tabIndex={0}
           aria-label="Scrollable concept map. Use arrow keys or scroll to explore."
         >
-          <div style={{ width: 1800 * zoom, height: 1500 * zoom }}>
+          <div style={{ width: 2800 * zoom, height: 1500 * zoom }}>
             <div
               className="concept-canvas"
               style={{ transform: `scale(${zoom})` }}
@@ -497,7 +520,7 @@ export default function ConceptMap({
               </span>
               <svg
                 className="concept-lines"
-                viewBox="0 0 1800 1500"
+                viewBox="0 0 2800 1500"
                 aria-hidden="true"
               >
                 <defs>
@@ -555,6 +578,14 @@ export default function ConceptMap({
                     );
                   })}
               </svg>
+              {collapsed.map(({label,members})=>(
+                <button key={label} className="concept-node work-node" style={{left:members[0].x,top:members[0].y}}
+                  onClick={()=>toggle(label)}>
+                  <strong>+ {label}</strong>
+                  <small>{members.reduce((n,m)=>n+(game.workers[m.id]||0),0)} workers</small>
+                  <small>{members.filter(m=>blocked.includes(m.id)).length} blocked</small>
+                </button>
+              ))}
               {positions
                 .filter((n) => visible.has(n.id))
                 .map((n) => {
@@ -600,7 +631,7 @@ export default function ConceptMap({
                           moveNodes(n.id, d.x + dx / zoom, d.y + dy / zoom);
                           setMoving({
                             id: n.id,
-                            x: Math.max(70, Math.min(1730, d.x + dx / zoom)),
+                            x: Math.max(70, Math.min(2730, d.x + dx / zoom)),
                             y: Math.max(70, Math.min(1430, d.y + dy / zoom)),
                           });
                         }
@@ -853,6 +884,24 @@ export default function ConceptMap({
                       )}
                     </div>
                   ))}
+                {job && teamSize[job.id] && <p>Team practice · {teamSize[job.id]} or more working together · {Math.floor(game.activity?.[job.id+'Team']||0)} productive seconds</p>}
+                {job && game.tech.includes('census') && (
+                  <form className="policy" key={job.id} onSubmit={e=>{
+                    e.preventDefault();
+                    const data=new FormData(e.currentTarget);
+                    const count=Number(data.get('count')), percent=data.has('percent');
+                    if(percent&&count>100){window.alert('Choose a percentage from 0 to 100.');return}
+                    onChange(g=>setOrder(g,job.id,{count,percent,ceiling:Number(data.get('ceiling')),minimum:Number(data.get('minimum'))}));
+                  }}>
+                    <strong>Staffing · {order.count?order.count+(order.percent?'%':' workers'):'Manual'}</strong>
+                    <small>Checks every 5 seconds. Set all values to zero to stop managing this job.</small>
+                    <label>Target <input type="number" name="count" min="0" max="1000000" defaultValue={order.count}/></label>
+                    {game.tech.includes('bureaucracy')&&<label><input type="checkbox" name="percent" defaultChecked={order.percent}/> % of population</label>}
+                    {game.tech.includes('accounting')&&resources[product]&&<label>Pause at {name(product)} <input type="number" name="ceiling" min="0" max="1000000" defaultValue={order.ceiling||0}/></label>}
+                    {game.tech.includes('computing')&&resources[ingredient]&&<label>Require at least {name(ingredient)} <input type="number" name="minimum" min="0" max="1000000" defaultValue={order.minimum||0}/></label>}
+                    <button type="submit">Apply staffing</button>
+                  </form>
+                )}
                 {job && (habitat || details.length>0) && (
                   <section className="connection-group">
                     <h4 className="in-color">PRACTICE · {number(game.activity?.[job.id] || 0)} worker-seconds</h4>

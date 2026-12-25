@@ -1,6 +1,6 @@
 # Civ Idle
 
-A browser idle game focused entirely on the dawn of civilization.
+A browser idle game that follows a settlement from a five-person camp to an orbital observatory.
 
 Start paused with five people and no food. Assign hunters and gatherers, then unpause to discover resources, professions and early technologies through normal gameplay. Organise a draggable network of connected concepts as your settlement grows.
 
@@ -37,14 +37,14 @@ Discoveries emerge from exploration, production and activity milestones, includi
 
 ## Hunter-gatherer update
 
-- Select a profession to inspect base output, bonuses, actual gross rates and accumulated practice. New people always wait for manual assignment.
+- Select a profession to inspect base output, bonuses, actual gross rates and accumulated practice. New people wait for manual assignment unless you enable a staffing rule.
 - Wildlife, plants, fish and timber recover when pressure drops. The panel shows how many workers the habitat can sustain. Excess workers temporarily raise output before resources thin out.
 - Gather grain and locate fresh water. Continued gathering unlocks cultivation at 600 worker-seconds. Fields support a fixed number of efficient farmers. Experience, irrigation and managed herds improve farming.
 - Keep hunting for hides and exploring for clay. Collect 10 stone and 3 hides to learn knife use and hide preparation. Tools need no upkeep.
 
 ## First cities · prototype 0.3
 
-This branch continues the original circular map. The campaign currently ends with the city charter. The modern and space eras are future work.
+This branch continues the original circular map. The city charter opens the second half of the campaign.
 
 - Follow the clue above the map. Cultivation reveals Public works. Choose a granary early for storage or leave timber and stone available for other uses.
 - Village traditions, axes and experienced stone collectors reveal copper. Charcoal pits compete with cooking and housing for wood. The shaft furnace gives 50% more copper per load.
@@ -54,4 +54,12 @@ This branch continues the original circular map. The campaign currently ends wit
 
 Projects draw materials gradually while the simulation runs. Switching preserves deliveries. A completed project cannot consume further supplies. New industries use the same production, offline, preview and discovery code as the original jobs.
 
-Run `node --experimental-strip-types scripts/campaign-balance.mjs` with Node 22.13+ to simulate eight starts. The script assigns one person per new profession when available, starts eligible projects in order and reports elapsed seconds at milestones. This measures a scripted path, not typical human playtime.
+Run `node --experimental-strip-types scripts/campaign-balance.mjs` with Node 22.13+ to simulate eight starts. The script starts with one person per new profession and expands teams after the charter, starts eligible projects in order and reports elapsed seconds at milestones. This measures a scripted path, not typical human playtime.
+
+## Modern campaign preview
+
+After the charter, staff three miners together for two productive minutes. Ironworking, roads and freight open up education, market exchange and mechanisation. Keep clay and tablets flowing to scholars. Industry competes with electricity for coal. The final observatory needs steel, stored energy, circuits and computation. Play continues after completion. Off-world settlements are outside this preview.
+
+The Census unlocks job targets in each profession panel. Accounting adds stock ceilings. Targets restart below 80% of the ceiling. Administration lets idle workers take temporary work under Public works. Bureaucracy adds percentage targets, rounded down. Computing checks minimum input stocks. AI planning can optionally staff missing project inputs. Set a positive target if you want a paused job to resume automatically. Earlier orders take priority when labour is scarce.
+
+Use the industry buttons to fold groups into summary circles. Searching temporarily expands groups. Folding does not affect production.

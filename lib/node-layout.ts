@@ -4,7 +4,7 @@ export type LayoutNode = { id: string; x: number; y: number };
 export function separateNodes(nodes: LayoutNode[], held: string): LayoutNode[] {
   const result = nodes.map(n => ({ ...n }));
   const clamp = (n: LayoutNode) => {
-    n.x = Math.max(70, Math.min(1730, n.x));
+    n.x = Math.max(70, Math.min(2730, n.x));
     n.y = Math.max(70, Math.min(1430, n.y));
   };
   result.forEach(clamp);

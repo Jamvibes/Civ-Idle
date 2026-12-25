@@ -1,4 +1,10 @@
 export type Game = {
+  orders?:Record<string,Order>;
+  resting?:Record<string,boolean>;
+  fallback?:string;
+  loan?:number;
+  planning?:boolean;
+  trade?:{from:string;to:string;reserve:number};
   completed?:string[];
   work?:string;
   delivered?:Record<string,Record<string,number>>;
@@ -1183,8 +1189,80 @@ const chapters: Chapter[] = [
        description:'Scribes use clay tablets to record harvests and labour. Build a hall of records to organise new arrivals.'},
       {id:'stewards',name:'Village stewards',requires:['writing'],project:'archive',minPeople:25,milestones:{tablets:60},
        description:'Choose a profession for future arrivals under Public works. Existing workers stay in their jobs.'},
+      {id:'deepMining',name:'Deep mining',requires:['prospecting'],activity:{minerTeam:120},milestones:{},description:'Three miners working together for two minutes open deeper seams. Ore yield doubles.'},
+      {id:'rotation',name:'Crop rotation',requires:['selection'],activity:{farmerTeam:180},milestones:{},description:'Three farmers tending neighbouring fields improve harvests by 50% of base.'},
       {id:'city',name:'City charter',requires:['stewards','bronzeBlades'],project:'square',minPeople:40,milestones:{},
        description:'Your first city has a civic square, public records and a permanent workforce. Housing rises by 25.'},
+    ],
+  },
+  {
+    name:'Iron Age',title:'Roads across the valley.',
+    industries:[
+      {material:'iron',label:'Iron',symbol:'⬟',color:'#a4b3c3',role:'smith',name:'Ironworker',tech:'ironworking',input:{ore:.3,charcoal:.18},rate:.14,x:1900,y:160},
+      {material:'freight',label:'Freight',symbol:'⇄',color:'#c6af7a',role:'carter',name:'Carter',tech:'transport',input:{wood:.08},rate:.3,x:1900,y:360},
+    ],
+    ideas:[
+      {id:'ironworking',name:'Ironworking',requires:['city','deepMining'],project:'kiln',milestones:{bronze:150},description:'Miners can now extract mixed ores. Ironworkers compete with copper smelters for ore and charcoal.'},
+      {id:'transport',name:'Wheeled transport',requires:['ironworking'],milestones:{iron:60,wood:500},description:'Carters carry goods for construction, trade and industry. Freight represents transport capacity in reserve.'},
+      {id:'census',name:'Census',requires:['transport'],milestones:{freight:100},description:'Set staffing targets for individual jobs. Free people fill them in the order you set them.'},
+      {id:'accounting',name:'Accounting',requires:['census'],project:'roads',milestones:{tablets:300},description:'Use stock ceilings to release workers. Targeted jobs resume below 80% of the ceiling.'},
+    ],
+  },
+  {
+    name:'Classical',title:'A school for the city.',
+    industries:[
+      {material:'learning',label:'Scholarship',symbol:'✧',color:'#dbc795',role:'scholar',name:'Scholar',tech:'academy',input:{tablets:.06},rate:.16,x:1900,y:560},
+    ],
+    ideas:[
+      {id:'academy',name:'Formal education',requires:['accounting'],project:'school',milestones:{},description:'Scholars use written records to develop and share knowledge.'},
+      {id:'administration',name:'Administration',requires:['academy'],milestones:{learning:100},description:'Choose a fallback job for people released from capped stockpiles. They return when needed.'},
+      {id:'engineering',name:'Engineering',requires:['administration'],activity:{scholarTeam:180},milestones:{iron:200},description:'Two scholars working together learn to harness rivers and build machines.'},
+    ],
+  },
+  {
+    name:'Medieval',title:'Water turns the wheels.',
+    industries:[
+      {material:'parts',label:'Machine parts',symbol:'⚙',color:'#adc49a',role:'wright',name:'Millwright',tech:'mills',input:{iron:.08,wood:.14},rate:.12,x:1900,y:760},
+    ],
+    ideas:[
+      {id:'mills',name:'Water mills',requires:['engineering'],project:'mill',milestones:{},description:'Millwrights make machine parts. Water power doubles the base harvest of every farmer.'},
+      {id:'bureaucracy',name:'Bureaucracy',requires:['mills'],milestones:{parts:120,learning:240},description:'Use a percentage of the population as a staffing target.'},
+      {id:'printing',name:'Printing',requires:['bureaucracy'],milestones:{parts:240,tablets:500},description:'Printed works double the output of scholars.'},
+    ],
+  },
+  {
+    name:'Industrial',title:'The age of steam.',
+    industries:[
+      {material:'coal',label:'Coal',symbol:'⬢',color:'#b7b5af',role:'collier',name:'Coal miner',tech:'coalfields',input:{freight:.06},rate:.5,x:1900,y:960},
+      {material:'steel',label:'Steel',symbol:'▰',color:'#b7cde0',role:'steelworker',name:'Steelworker',tech:'steam',input:{iron:.1,coal:.18,freight:.05},rate:.14,x:1900,y:1160},
+    ],
+    ideas:[
+      {id:'coalfields',name:'Coalfields',requires:['printing'],milestones:{learning:600},description:'Transport coal to the city to power foundries and generators.'},
+      {id:'steam',name:'Steam engines',requires:['coalfields'],project:'engines',milestones:{coal:400},description:'Steam works convert coal and iron into steel and double the output of carters.'},
+      {id:'factory',name:'Mass production',requires:['steam'],activity:{steelworkerTeam:240},milestones:{steel:160},description:'Two steelworkers together standardise production. Millwrights now produce three times their base output.'},
+    ],
+  },
+  {
+    name:'Electrical',title:'Light after sunset.',
+    industries:[
+      {material:'energy',label:'Stored energy',symbol:'ϟ',color:'#f4d279',role:'generator',name:'Grid operator',tech:'electricity',input:{coal:.25},rate:1,x:1900,y:1360},
+    ],
+    ideas:[
+      {id:'electricity',name:'Electric grid',requires:['factory'],project:'grid',milestones:{},description:'Grid operators burn coal to charge the city’s energy reserve. Electronics and computing draw from it.'},
+      {id:'turbines',name:'Hydroelectricity',requires:['electricity'],project:'dam',milestones:{energy:600},description:'Water turbines add 0.6 energy per second even without fuel.'},
+    ],
+  },
+  {
+    name:'Modern',title:'The connected city.',
+    industries:[
+      {material:'circuits',label:'Circuits',symbol:'▦',color:'#9cd6bb',role:'technician',name:'Technician',tech:'electronics',input:{energy:.3,copper:.07,parts:.05},rate:.1,x:2360,y:160},
+      {material:'compute',label:'Computation',symbol:'⌘',color:'#a6cde2',role:'programmer',name:'Programmer',tech:'computing',input:{energy:.45,circuits:.04},rate:.2,x:2360,y:360},
+    ],
+    ideas:[
+      {id:'electronics',name:'Electronics',requires:['electricity'],milestones:{energy:1200,learning:1000},description:'Technicians use copper, machine parts and electricity to make circuits.'},
+      {id:'computing',name:'Computing',requires:['electronics'],milestones:{circuits:120},description:'Programmers use circuits and energy. Staffing targets can now depend on a minimum reserve of an input.'},
+      {id:'ai',name:'Machine learning',requires:['computing'],project:'network',milestones:{compute:500},description:'Enable autonomous supply planning to staff missing input industries for active projects.'},
+      {id:'modern',name:'A connected civilisation',requires:['ai'],project:'observatory',milestones:{compute:1200},description:'Your research network links cities and tracks the night sky. The modern campaign is complete. Continue optimising your industries.'},
     ],
   },
 ];
@@ -1215,7 +1293,26 @@ export const works:Work[]=[
    effect:'At 25 residents, unlock a preferred job for new arrivals.'},
   {id:'square',name:'Civic square',requires:'stewards',after:'granary',cost:{stone:600,wood:350,bronze:120,tablets:100},
    effect:'At 40 residents, earn your city charter and 25 housing.'},
+  {id:'canals',name:'Field canals',requires:'irrigation',cost:{stone:250,wood:180,clay:70},effect:'Four more fertile plots.'},
+  {id:'quarry',name:'Quarry',requires:'prospecting',cost:{wood:250,stone:120},effect:'Stone collectors gain 50% of base yield.'},
+  {id:'workshop',name:'Workshop',requires:'smelting',cost:{wood:350,copper:50},effect:'Charcoal burners produce 50% more charcoal.'},
+  {id:'roads',name:'Road network',requires:'transport',cost:{iron:90,stone:600,freight:100},effect:'Double cart capacity and unlock accounting with tablets.'},
+  {id:'market',name:'Market',requires:'transport',cost:{wood:300,freight:80,tablets:60},effect:'Exchange surplus materials using freight.'},
+  {id:'school',name:'School',requires:'accounting',cost:{wood:240,tablets:150,stone:300},effect:'Unlock scholars and accelerate professional practice by 50%.'},
+  {id:'mill',name:'Water mill',requires:'engineering',cost:{iron:180,wood:450,learning:120},effect:'Power mechanical workshops and increase harvests.'},
+  {id:'engines',name:'Steam works',requires:'coalfields',cost:{parts:180,iron:250,coal:300},effect:'Power steel production and steam transport.'},
+  {id:'grid',name:'Electrical grid',requires:'factory',cost:{steel:400,copper:250,parts:300,freight:500},effect:'Store electricity for new industries.'},
+  {id:'dam',name:'Hydroelectric dam',requires:'electricity',cost:{steel:260,stone:900,parts:300},effect:'Supply renewable power after generating 600 energy.'},
+  {id:'network',name:'National data network',requires:'computing',cost:{circuits:240,steel:450,compute:300},effect:'Enable autonomous supply planning after 500 computation.'},
+  {id:'observatory',name:'Orbital observatory',requires:'ai',cost:{circuits:500,steel:900,compute:800,energy:1200},effect:'Complete the modern campaign.'},
 ];
+for(const id of ['granary','quarry','workshop','canals','school']){
+  const w=works.find(w=>w.id===id)!;
+  works.push({...w,id:id+'2',name:w.name+' II',after:id,
+    effect:'Repeat the original bonus. '+w.effect,
+    cost:Object.fromEntries(Object.entries(w.cost).map(([k,n])=>[k,n*2]))});
+}
+const level=(g:Game,id:string)=>Number(built(g,id))+Number(built(g,id+'2'));
 export const built=(g:Game,id:string)=>!!g.completed?.includes(id);
 export function availableWorks(g:Game) {
   return works.filter(w=>g.tech.includes(w.requires)&&(!w.after||built(g,w.after))&&!built(g,w.id));
@@ -1247,7 +1344,22 @@ function deliver(g:Game,dt:number) {
 }
 export function nextGoal(g:Game){
   const has=(id:string)=>g.tech.includes(id);
-  if(has('city'))return 'Your city charter is complete. You can keep growing the city.';
+  if(has('modern'))return 'Campaign complete. Your observatory is online. Continue refining the economy at your own pace.';
+  if(has('ai'))return 'Build the orbital observatory and generate 1,200 computation.';
+  if(has('computing'))return 'Power programmers, build a national data network and generate 500 computation.';
+  if(has('electronics'))return 'Supply technicians with energy, copper and parts to make 120 circuits.';
+  if(has('electricity'))return 'Generate 1,200 energy and 1,000 scholarship to develop electronics.';
+  if(has('factory'))return 'Build an electrical grid using steel, copper, parts and freight.';
+  if(has('steam'))return 'Produce 160 steel. Run two steelworkers together for four productive minutes.';
+  if(has('coalfields'))return 'Produce 400 coal and build steam works. Carters must supply freight.';
+  if(has('printing'))return 'Produce 600 scholarship to survey the coalfields.';
+  if(has('mills'))return 'Produce 240 parts and 500 tablets, and accumulate 240 scholarship.';
+  if(has('engineering'))return 'Build a water mill to mechanise agriculture and unlock millwrights.';
+  if(has('academy'))return 'Produce 100 scholarship and 200 iron. Run two scholars together for three productive minutes.';
+  if(has('accounting'))return 'Build a school to train scholars.';
+  if(has('transport'))return 'Produce 100 freight and 300 tablets. Build roads to organise trade and accounting.';
+  if(has('ironworking'))return 'Make 60 iron and collect 500 timber to build carts.';
+  if(has('city'))return 'Build a shaft furnace, cast 150 bronze and run three miners together for two productive minutes.';
   if(has('stewards'))return !built(g,'granary')?'Build the granary to supply your civic square.':'Complete the civic square and reach 40 residents. Expand pottery storage if growth stalls.';
   if(has('writing'))return 'Assign scribes, complete the hall of records and reach 25 residents.';
   if(has('casting'))return 'Produce 20 bronze and 120 pottery. Practise farming and preserve grain in jars.';
@@ -1259,6 +1371,82 @@ export function nextGoal(g:Game){
   if(has('agriculture'))return 'Produce 35 pottery and 25 clothing to establish village traditions.';
   if(has('seeds'))return 'Reach 600 gatherer worker-seconds to cultivate the first fields.';
   return 'Hunt to find fresh water and gather wild grain. Experience belongs to the whole village.';
+}
+
+export type Order={count:number;percent?:boolean;ceiling?:number;minimum?:number};
+export const tradeGoods=['wood','stone','clay','charcoal','ore'];
+export function setOrder(g:Game,id:string,order:Order):Game{
+  if(!g.tech.includes('census')||!visibleConcepts(g).has(id)||!jobs.some(j=>j.id===id))return g;
+  const orders={...g.orders};
+  if(order.count||order.ceiling||order.minimum) orders[id]=order;
+  else delete orders[id];
+  const next={...g,orders};
+  return validSave(next)?next:g;
+}
+function planLabour(g:Game){
+  if(!g.tech.includes('census')||(!g.orders&&!g.planning&&!g.fallback))return;
+  const targets=new Map<string,number>();
+  const visible=visibleConcepts(g);
+  let free=g.population-Object.values(g.workers).reduce((a,b)=>a+b,0);
+  // Reclaim only the workers temporarily lent to the fallback profession.
+  if(g.loan&&g.fallback){
+    const n=Math.min(g.loan,g.workers[g.fallback]||0);
+    g.workers[g.fallback]-=n;free+=n;g.loan=0;
+  }
+  for(const [id,o] of Object.entries(g.orders||{})){
+    if(!visible.has(id))continue;
+    const j=jobs.find(j=>j.id===id)!;
+    const product=Object.keys(j.output)[0],input=Object.keys(j.input)[0];
+    const ceiling=o.ceiling||0;
+    const full=ceiling>0 && g.stock[product]>=ceiling*(g.resting?.[id] ? .8 : 1);
+    if(ceiling)(g.resting??={})[id]=full;
+    const stop=full||!!(o.minimum&&g.stock[input]<o.minimum);
+    const target=o.percent?Math.floor(g.population*o.count/100):o.count;
+    if(stop||o.count>0){
+      const wanted=stop?0:target;
+      targets.set(id,wanted);
+      if(g.workers[id]>wanted){free+=g.workers[id]-wanted;g.workers[id]=wanted}
+    }
+  }
+  if(g.planning&&g.tech.includes('ai')&&g.work){
+    const w=works.find(w=>w.id===g.work)!;
+    const supply=(k:string,need:number)=>{
+      if((g.stock[k]||0)>=need)return;
+      const maker=jobs.find(j=>j.output[k]&&visible.has(j.id));
+      if(!maker||targets.has(maker.id))return;
+      for(const input of Object.keys(maker.input))supply(input,10);
+      targets.set(maker.id,1);
+    };
+    for(const [k,total] of Object.entries(w.cost))supply(k,total-(g.delivered?.[w.id]?.[k]||0));
+  }
+  for(const [id,target] of targets){
+    const n=Math.max(0,Math.min(free,target-(g.workers[id]||0)));
+    if(n){g.workers[id]=(g.workers[id]||0)+n;free-=n}
+  }
+  if(g.fallback&&free&&!targets.has(g.fallback)){
+    g.workers[g.fallback]=(g.workers[g.fallback]||0)+free;g.loan=free;
+  }
+}
+function exchange(g:Game,dt:number){
+  if(!g.trade||!built(g,'market'))return;
+  const {from,to,reserve}=g.trade;
+  const n=Math.max(0,Math.min(dt,(g.stock[from]-reserve)/3,g.stock.freight*10,capacity(g,to)-g.stock[to]));
+  g.stock[from]-=3*n;g.stock.freight=Math.max(0,g.stock.freight-n*.1);g.stock[to]+=n;
+}
+function validPolicy(g:Game){
+  const role=(id:string)=>jobs.some(j=>j.id===id&&unlocked(g,j.tech));
+  const integer=(n:number)=>Number.isInteger(n)&&n>=0&&n<=1000000;
+  if(g.planning!==undefined&&(typeof g.planning!=='boolean'||!g.tech.includes('ai')))return false;
+  if(g.loan!==undefined&&!integer(g.loan))return false;
+  if(g.fallback&&(!g.tech.includes('administration')||!role(g.fallback)))return false;
+  if(g.resting&&(!Object.values(g.resting).every(v=>typeof v==='boolean')||typeof g.resting!=='object'))return false;
+  if(g.trade&&(!built(g,'market')||!tradeGoods.includes(g.trade.from)||!tradeGoods.includes(g.trade.to)||g.trade.from===g.trade.to||!integer(g.trade.reserve)))return false;
+  if(g.orders===undefined)return true;
+  return g.tech.includes('census')&&!!g.orders&&typeof g.orders==='object'&&!Array.isArray(g.orders)&&
+    Object.entries(g.orders).every(([id,o])=>role(id)&&o&&integer(o.count)&&
+      (!o.percent||(o.percent===true&&g.tech.includes('bureaucracy')&&o.count<=100))&&
+      (!o.ceiling||(integer(o.ceiling)&&g.tech.includes('accounting')))&&
+      (!o.minimum||(integer(o.minimum)&&g.tech.includes('computing'))));
 }
 
 export const initialState = (): Game => ({
@@ -1367,7 +1555,7 @@ export function validSave(value: unknown): value is Game {
     ) &&
     Array.isArray(g.tech) &&
     g.tech.every((t) => technologies.some((x) => x.id === t)) &&
-    new Set(g.tech).size === g.tech.length &&
+    new Set(g.tech).size === g.tech.length && validPolicy(g) &&
     (g.work===undefined || g.work==='' || availableWorks(g).some(w=>w.id===g.work)) &&
     (g.preferred===undefined || g.preferred==='' || (g.tech.includes('stewards') &&
        jobs.some(j=>j.id===g.preferred && unlocked(g,j.tech)))) &&
@@ -1392,7 +1580,7 @@ export const housing = (g: Game) =>
   g.buildings.home * 5 +
   (g.tech.includes('community') ? 5 : 0);
 export const capacity = (g: Game, _k: string) =>
-  500 + (built(g,'granary')?800:0) +
+  500 + level(g,'granary')*800 +
   g.buildings.warehouse * 500 +
   Math.floor(g.stock.pottery || 0) * 2 +
   (g.legacyStorage || 0) +
@@ -1490,7 +1678,7 @@ const habitats: Record<string, [string, number, number]> = {
 export function environment(g: Game, id: string) {
   const workers = g.workers[id] || 0;
   if (id === 'farmer') {
-    const plots = 4 + (found(g,'barley') ? 2 : 0) +
+    const plots = 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
       (knows(g,'irrigation') ? 6 + (found(g,'rice') ? 2 : 0) : 0) +
       (knows(g,'surplus') ? 6 : 0);
     return {name:'Fertile plots', limit:plots, recovery:0,
@@ -1551,6 +1739,16 @@ export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   if (id==='woodcutter') add('bronzeBlades',.35);
   if (id==='farmer') add('bronzeBlades',.3);
   if (id==='smelter' && built(g,'kiln')) entries.push(['Shaft furnace',.5]);
+  if(id==='miner')add('deepMining',1);
+  if(id==='farmer'){add('rotation',.5);add('mills',1)}
+  if(id==='scholar')add('printing',1);
+  if(id==='wright')add('factory',2);
+  if(id==='carter'){
+    add('steam',1);
+    if(built(g,'roads'))entries.push(['Roads',1]);
+  }
+  if(id==='knapper'&&built(g,'quarry'))entries.push(['Quarry',level(g,'quarry')*.5]);
+  if(id==='burner'&&built(g,'workshop'))entries.push(['Workshop',level(g,'workshop')*.5]);
   return entries;
 }
 const bonusSum = (entries:[string,number][]) =>
@@ -1674,6 +1872,7 @@ export function waitingForFood(g: Game, id: string) {
     jobs.find((j) => j.id === id)?.group !== 'food' && foodBalance(g) <= 1e-9
   );
 }
+export const teamSize:Record<string,number>={miner:3,farmer:3,scholar:2,steelworker:2};
 function step(
   g: Game,
   dt: number,
@@ -1730,7 +1929,12 @@ function step(
     const activeWorkerTime =
       amount / (bonus * (j.group === 'food' ? 1 + heat.bonus : 1));
     g.activity ??= {};
-    g.activity[j.id] = (g.activity[j.id] || 0) + activeWorkerTime;
+    g.activity[j.id] = (g.activity[j.id] || 0) + activeWorkerTime*(1+.5*level(g,'school'));
+    const team=teamSize[j.id];
+    if(team&&workers>=team){
+      const k=j.id+'Team';
+      g.activity[k]=(g.activity[k]||0)+activeWorkerTime/workers;
+    }
     for (const [k, v] of Object.entries(inputs))
       g.stock[k] = Math.max(0, g.stock[k] - v * amount);
     for (const [k, v] of Object.entries(j.output)) {
@@ -1809,6 +2013,11 @@ function step(
         Math.max(0, g.herd.goats - previousGoats);
     }
   }
+  if(knows(g,'turbines')){
+    g.stock.energy=Math.min(capacity(g,'energy'),g.stock.energy+.6*dt);
+    if(g.produced)g.produced.energy=(g.produced.energy||0)+.6*dt;
+  }
+  exchange(g,dt);
   deliver(g,dt);
   g.time += dt;
   discover(g);
@@ -1835,6 +2044,7 @@ export function advance(g: Game, seconds: number) {
   let remaining = Math.min(seconds, 28800);
   while (remaining > 0) {
     const dt = Math.min(1, remaining);
+    if(Math.floor(n.time/5)!==Math.floor((n.time+dt)/5))planLabour(n);
     step(n, dt);
     if (n.settings?.autoGrowth !== false)
       while (n.population < housing(n) && n.stock.food >= workerCost(n)) {

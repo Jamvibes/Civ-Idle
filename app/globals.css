@@ -1109,7 +1109,7 @@ footer > span:last-child {
 }
 .concept-canvas {
   position: relative;
-  width: 1800px;
+  width: 2800px;
   height: 1500px;
   transform-origin: top left;
 }
@@ -1524,3 +1524,12 @@ footer > span:last-child {
 .public-works button,.public-works select { background:#294439; border:1px solid #78947c; border-radius:7px; padding:8px 12px; color:#f7efdc; cursor:pointer; }
 .public-works progress { accent-color:#9dbb91; width:35%; margin-right:8px; }
 .public-works p { margin:8px 0; color:#b7c9bf; }
+.era-strip {overflow-x:auto;justify-content:safe center}
+.era {flex:none}
+.policy,.industry-folds {display:flex;flex-wrap:wrap;gap:8px;padding:10px 0;font-size:13px}
+.policy {flex-direction:column;align-items:flex-start}
+.policy input[type=number],.policy select,.policy button,.industry-folds button {
+  background:#182a2b;color:#dbe6d8;border:1px solid #49625c;border-radius:8px;padding:6px 9px
+}
+.policy input[type=number] {width:6em}
+.policy button:hover,.industry-folds button:hover {border-color:#aec9ac}

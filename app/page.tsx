@@ -37,7 +37,7 @@ import DiscoveryCelebrations from '@/components/discovery-celebrations';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  initialState, chapterTitle, nextGoal, availableWorks, chooseWork, works,
+  initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
   jobs,
@@ -471,7 +471,7 @@ export default function Home() {
                 {eras[era]} · CHAPTER {String(era + 1).padStart(2, '0')}
               </div>
               <h1>
-                {game.tech.includes('city') ? 'Your first city.' : chapterTitle(era)}
+                {era===3&&game.tech.includes('city') ? 'Your first city.' : chapterTitle(era)}
               </h1>
               <p>{nextGoal(game)}</p>
             </div>
@@ -529,6 +529,32 @@ export default function Home() {
                   </select>
                 </label>
               )}
+              {game.tech.includes('administration')&&<label>Temporary work for idle people{' '}
+                <select value={game.fallback||''} onChange={e=>{
+                  const fallback=e.currentTarget.value;
+                  act(g=>({...g,workers:g.fallback&&g.loan?{...g.workers,[g.fallback]:Math.max(0,(g.workers[g.fallback]||0)-g.loan)}:g.workers,fallback,loan:0}));
+                }}>
+                  <option value="">None</option>
+                  {jobs.filter(j=>visibleConcepts(game).has(j.id)).map(j=><option key={j.id} value={j.id}>{j.name}</option>)}
+                </select>
+              </label>}
+              {game.tech.includes('ai')&&<label><input type="checkbox" checked={!!game.planning} onChange={()=>act(g=>({...g,planning:!g.planning}))}/> Assign idle workers to project supplies</label>}
+              {built(game,'market')&&<form className="policy" onSubmit={e=>{
+                e.preventDefault();
+                const data=new FormData(e.currentTarget);
+                const from=String(data.get('from')),to=String(data.get('to')),reserve=Number(data.get('reserve'));
+                if(from===to){window.alert('Choose two different goods.');return}
+                act(g=>({...g,trade:{from,to,reserve}}));
+              }}>
+                <strong>Market · {game.trade?game.trade.from+' → '+game.trade.to:'No route'}</strong>
+                <small>Spend 3 exports and 0.1 freight per import, up to one import each second.</small>
+                {(['from','to'] as const).map((key,i)=><label key={key}>{i?'Import':'Export'} <select name={key} defaultValue={game.trade?.[key]||tradeGoods[i]}>
+                  {tradeGoods.map(k=><option key={k} value={k}>{resources[k].name}</option>)}
+                </select></label>)}
+                <label>Keep in reserve <input type="number" name="reserve" min="0" max="1000000" defaultValue={game.trade?.reserve??100}/></label>
+                <button type="submit">Set trade route</button>
+                {game.trade&&<button type="button" onClick={()=>act(g=>({...g,trade:undefined}))}>Stop trading</button>}
+              </form>}
               <p>One project at a time. Materials flow in over at least three minutes. Switching projects keeps deliveries.</p>
               {availableWorks(game).map(w=>(
                 <section key={w.id}>
@@ -672,7 +698,7 @@ export default function Home() {
                             recipe(t.milestones),
                             ...Object.entries(t.activity||{}).map(([id,v])=>
                               id==='goatgrowth' ? v+' goats raised' :
-                              (jobs.find(j=>j.id===id)?.name || 'Goat care')+' · '+v+' seconds of practice')
+                              ((jobs.find(j=>j.id===id.replace(/Team$/,''))?.name||'Goat care')+(id.endsWith('Team')?' team':''))+' · '+v+' seconds of practice')
                           ].filter(Boolean).join(' · ') || 'Discovered through exploration'}
                         </small>
                         <span className="discovery-status">
@@ -691,8 +717,8 @@ export default function Home() {
         </section>
       </main>
       <footer>
-        CIV IDLE <span>The first chapter of civilization.</span>
-        <span>Prototype 0.3 · Local autosave · 8h offline progress</span>
+        CIV IDLE <span>From camp to orbit.</span>
+        <span>Modern campaign preview · Local autosave · 8h offline progress</span>
       </footer>
     </div>
   );
