@@ -6,6 +6,9 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "threads": "node scripts/threads.mjs",
+    "predev": "npm run threads",
+    "prebuild": "npm run threads",
     "dev": "vinext dev",
     "build": "vinext build",
     "start": "wrangler dev --config dist/server/wrangler.json",

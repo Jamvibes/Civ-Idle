@@ -11,9 +11,8 @@ const output = await packager({
   arch: process.arch,
   electronVersion: electron.version,
   overwrite: true,
-  asar: true,
+  asar: { unpack: '**/node_modules/@hagicode/**' },
   prune: false,
   ignore: /smoke-profile/,
 });
 console.log(output.join('\n'));
-

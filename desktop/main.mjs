@@ -3,6 +3,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createDiskStore } from './save-store.mjs';
 import { validSave } from './game.mjs';
+import { steamAwards } from './steam.mjs';
+import { validate } from './threads.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const smoke = process.argv.includes('--smoke');
 if (smoke) app.setPath('userData', path.join(app.getPath('temp'), 'civ-idle-smoke', String(process.pid)));
@@ -36,6 +38,8 @@ else {
         path.join(app.getPath('userData'), 'saves'),
         validSave,
       );
+      const threads = createDiskStore(path.join(app.getPath('userData'), 'threads'), validate);
+      const grant = steamAwards(smoke ? 0 : Number(process.env.CIV_STEAM_APP_ID || process.env.SteamAppId));
       const assets = path.join(here, '../web');
       protocol.handle('civ', async (request) => {
         const url = new URL(request.url);
@@ -80,6 +84,20 @@ else {
         )
           throw new Error('Untrusted save request');
       };
+      ipcMain.on('threads:achievement', (event, id) => {
+        checkSender(event);
+        grant(id);
+      });
+      ipcMain.handle('threads:load', event => {
+        checkSender(event);
+        return threads.load();
+      });
+      ipcMain.handle('threads:save', (event, data) => {
+        checkSender(event);
+        return threads.save(data);
+      });
+      const classic = store;
+      store = { ...classic, flush: () => Promise.all([classic.flush(), threads.flush()]) };
       ipcMain.handle('save:load', (event) => {
         checkSender(event);
         return store.load();
@@ -122,7 +140,7 @@ else {
         console.error(details.reason);
         if (smoke) app.exit(1);
       });
-      await window.loadURL(origin + '/');
+      await window.loadURL(origin + (smoke || process.argv.includes('--classic') ? '/' : '/Threads.html'));
     })
     .catch((error) => {
       console.error(error);
@@ -137,4 +155,3 @@ else {
     }
   });
 }
-

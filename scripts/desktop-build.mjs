@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+await import('./threads.mjs');
 const env = { ...process.env };
 delete env.GITHUB_PAGES;
 const result = spawnSync(

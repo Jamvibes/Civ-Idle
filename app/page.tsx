@@ -279,6 +279,7 @@ export default function Home() {
           <small>A CIVILIZATION IN THE MAKING</small>
         </a>
         <div className="top-actions">
+          <a href="./Threads.html" style={{color:'#e7bd77',fontWeight:600}}>Play Threads</a>
           <button
             className="icon-button"
             aria-label="Settings"

@@ -1,4 +1,6 @@
 # Civ Idle
+**Expanded campaign** · [Threads of Civilisation](THREADS.md) adds regional economies, projects and trade. Run `node scripts/threads.mjs` and open `public/Threads.html`, or choose Play Threads in the web game. The features below describe Classic.
+
 
 A browser idle game focused entirely on the dawn of civilization.
 

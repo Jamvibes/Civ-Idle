@@ -1,4 +1,13 @@
 export type Game = {
+  // The expanded rules are opt-in so classic saves continue to play identically.
+  region?: {
+    yields: Record<string, number>;
+    storage: number;
+    homes: number;
+    hearth: number;
+    pasture: number;
+    efficiency: number;
+  };
   upgradedShelters?: number;
   dwellingProgress?: number;
   activity?: Record<string, number>;
@@ -442,13 +451,15 @@ function explore(g: Game, job: string, amount: number) {
       if (!g.discoveries.includes('fallen-branches'))
         g.discoveries.push('fallen-branches');
     }
-    if (random() < 0.0125) {
+    if (random() < (g.region ? 0.009 : 0.0125)) {
       const options = compendium.filter(
         (e) =>
           e.job === job &&
+          (!g.region || !g.discoveries?.includes(e.id)) &&
           e.id !== 'fallen-branches' &&
           (e.id !== 'claydeposit' || g.discoveries?.includes('river')),
       );
+      if (!options.length) continue;
       const entry = options[Math.floor(random() * options.length)];
       if (!g.discoveries.includes(entry.id)) g.discoveries.push(entry.id);
     }
@@ -771,13 +782,13 @@ export const unlocked = (g: Game, t?: string) =>
   g.tech.includes(t) ||
   (t === 'clayworking' && g.tech.includes('pottery'));
 export const housing = (g: Game) =>
-  10 +
+  10 + (g.region?.homes || 0) +
   (g.shelters || 0) * 2 +
   (g.upgradedShelters || 0) * 2 +
   g.buildings.home * 5 +
   (g.tech.includes('community') ? 5 : 0);
 export const capacity = (g: Game, _k: string) =>
-  500 +
+  500 + (g.region?.storage || 0) +
   g.buildings.warehouse * 500 +
   Math.floor(g.stock.pottery || 0) * 2 +
   Math.floor(g.stock.baskets || 0) * 5;
@@ -877,14 +888,14 @@ export function heatSupply(g: Game, dt = 1) {
     .filter((j) => j.group === 'food' && unlocked(g, j.tech))
     .reduce((sum, j) => sum + (g.workers[j.id] || 0), 0);
   const keepers =
-    g.tech.includes('fire') && !g.paused && foodBalance(g, false) > 1e-9
+    g.tech.includes('fire') && !g.paused && ((g.region && g.stock.food > 0) || foodBalance(g, false) > 1e-9)
       ? g.workers.hearthkeeper || 0
       : 0;
   const wood = Math.min(g.stock.wood || 0, keepers * 0.5 * dt);
   const productivity =
     1 + stoneEfficiency(g) + Math.min(0.25, g.stock.clothing / 200);
   const potteryWork =
-    !g.paused && g.tech.includes('pottery') && foodBalance(g, false) > 1e-9
+    !g.paused && g.tech.includes('pottery') && ((g.region && g.stock.food > 0) || foodBalance(g, false) > 1e-9)
       ? Math.min(
           (g.workers.potter || 0) * productivity,
           (g.stock.clay || 0) / (0.5 * dt),
@@ -892,7 +903,7 @@ export function heatSupply(g: Game, dt = 1) {
       : 0;
   const potteryDemand = potteryWork * 2;
   const demand = cookingDemand + potteryDemand;
-  const supply = (wood / dt) * 8;
+  const supply = (wood / dt) * (g.region?.hearth ?? 8);
   const used = Math.min(supply, demand);
   return {
     supply,
@@ -996,7 +1007,7 @@ export function herdActivity(g: Game, dt = 1) {
     capacity,
     tended: tended * fraction,
     feed: feed * fraction,
-    output: tended * fraction * 0.5,
+    output: tended * fraction * 0.5 * (g.region?.pasture ?? 1),
     effort: establishing ? keepers * fraction : 0,
   };
 }
@@ -1013,17 +1024,17 @@ export function foodBalance(g: Game, cooking = true) {
         (j.group === 'food' ? 1 + cookingBonus : 1);
       rate +=
         amount *
-        ((j.output.food || 0) * (1 + stickBonus(g, j.id)) -
+        ((j.output.food || 0) * (g.region?.yields[j.id] ?? 1) * (1 + stickBonus(g, j.id)) -
           (j.input.food || 0));
     }
   return rate;
 }
 export function waitingForFood(g: Game, id: string) {
   return (
-    jobs.find((j) => j.id === id)?.group !== 'food' && foodBalance(g) <= 1e-9
+    jobs.find((j) => j.id === id)?.group !== 'food' && !(g.region && g.stock.food > 0) && foodBalance(g) <= 1e-9
   );
 }
-function step(
+export function step(
   g: Game,
   dt: number,
   blocked?: string[],
@@ -1050,7 +1061,7 @@ function step(
   if (g.workers.hearthkeeper && heat.supply < g.workers.hearthkeeper * 4 - 1e-9)
     blocked?.push('hearthkeeper');
   const bonus = 1 + stoneEfficiency(g) + Math.min(0.25, g.stock.clothing / 200);
-  const foodReady = foodBalance(g) > 1e-9;
+  const foodReady = (g.region && g.stock.food > 0) || foodBalance(g) > 1e-9;
   for (const j of jobs) {
     if (
       j.id === 'thinker' ||
@@ -1066,12 +1077,12 @@ function step(
       j.id === 'woodworker' ? 'sticks' : j.id === 'toolmaker' ? 'tools' : null;
     if (madeTool && (g.stock[madeTool] || 0) >= toolReserve(g, madeTool))
       continue;
-    if (j.group !== 'food' && !foodReady) {
+    if (j.group !== 'food' && !foodReady && !g.region) {
       blocked?.push(j.id);
       continue;
     }
     let amount =
-      workers * dt * bonus * (j.group === 'food' ? 1 + heat.bonus : 1);
+      workers * dt * bonus * (foodReady || j.group === 'food' ? 1 : 0.2) * (j.group === 'food' ? 1 + heat.bonus : 1);
     const upgrading = j.id === 'shelterbuilder' && upgradingShelter(g);
     const inputs = jobInputs(g, j.id);
     if (upgrading)
@@ -1079,6 +1090,7 @@ function step(
     if (j.id === 'potter') {
       if (heat.potteryWork < workers * bonus - 1e-9) blocked?.push(j.id);
       amount = heat.potteryWork * dt;
+      if (!amount) continue;
     }
     let fraction = 1;
     for (const [k, v] of Object.entries(inputs))
@@ -1092,18 +1104,18 @@ function step(
         ? Math.max(stoneCoverage, workers ? wood.equipped / workers : 0)
         : stoneCoverage;
     const wear = (activeWorkerTime * coverage) / 20;
-    stoneWear += wear;
+    stoneWear += wear * (g.region?.efficiency ?? 1);
     if (toolConsumption) toolConsumption[j.id] = wear / dt;
     // Record productive worker-time, excluding output bonuses and blocked work.
     g.activity ??= {};
     g.activity[j.id] =
-      (g.activity[j.id] || 0) + workers * dt * Math.max(0, fraction);
+      (g.activity[j.id] || 0) + activeWorkerTime;
     explore(g, j.id, amount);
     for (const [k, v] of Object.entries(inputs))
       g.stock[k] = Math.max(0, g.stock[k] - v * amount);
     for (const [k, v] of Object.entries(j.output)) {
       const output =
-        v *
+        v * (g.region?.yields[j.id] ?? 1) *
         amount *
         (k === 'food' ? 1 + stickBonus(g, j.id) : 1) *
         (j.id === 'woodcutter' && k === 'wood' ? wood.multiplier : 1);
