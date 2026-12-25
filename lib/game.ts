@@ -321,7 +321,7 @@ export const compendium = [
     "category": "Animals",
     "group": "Wildlife",
     "job": "hunter",
-    "description": "Wild boar add 10% to hunting food."
+    "description": "Wild boar provide +10% food from hunting."
   },
   {
     "id": "deer",
@@ -329,7 +329,7 @@ export const compendium = [
     "category": "Animals",
     "group": "Wildlife",
     "job": "hunter",
-    "description": "Deer increase hide yields by 20%."
+    "description": "Deer provide +20% hides from hunting."
   },
   {
     "id": "claydeposit",
@@ -361,7 +361,7 @@ export const compendium = [
     "category": "Plants",
     "group": "Wild grains",
     "job": "gatherer",
-    "description": "Wetland rice improves gathering by 5% and adds two plots after irrigation."
+    "description": "Wetland rice provides +5% gathered food and two extra plots after irrigation."
   },
   {
     "id": "wheat",
@@ -369,7 +369,7 @@ export const compendium = [
     "category": "Plants",
     "group": "Wild grains",
     "job": "gatherer",
-    "description": "Wheat adds 5% to gathering and 10% to harvests."
+    "description": "Wheat provides +5% gathered food and +10% farm harvests."
   },
   {
     "id": "barley",
@@ -377,7 +377,7 @@ export const compendium = [
     "category": "Plants",
     "group": "Wild grains",
     "job": "gatherer",
-    "description": "Barley adds 5% to gathering and opens two dryland plots."
+    "description": "Barley provides +5% gathered food and opens two dryland plots."
   },
   {
     "id": "berries",
@@ -385,7 +385,7 @@ export const compendium = [
     "category": "Plants",
     "group": "Other plants",
     "job": "gatherer",
-    "description": "Berry bushes add 15% to gathered food."
+    "description": "Berry bushes provide +15% gathered food."
   },
   {
     "id": "roots",
@@ -909,7 +909,7 @@ export const technologies: Tech[] = [
     "activity": {
       "woodcutter": 120
     },
-    "description": "Stone axes increase timber yield by 50%."
+    "description": "Stone axes give woodcutters +50% timber."
   },
   {
     "id": "clayworking",
@@ -962,7 +962,7 @@ export const technologies: Tech[] = [
     "milestones": {
       "cord": 5
     },
-    "description": "Baskets add 25% to gathering and 100 spaces to each stockpile."
+    "description": "Baskets provide +25% gathered food and 100 extra spaces in each stockpile."
   },
   {
     "id": "sheltermaking",
@@ -1001,7 +1001,7 @@ export const technologies: Tech[] = [
     "milestones": {
       "wood": 20
     },
-    "description": "Sharpened sticks increase hunting food by 20%.",
+    "description": "Sharpened sticks give hunters +20% food.",
     "activity": {
       "hunter": 20
     }
@@ -1018,7 +1018,7 @@ export const technologies: Tech[] = [
     "milestones": {
       "cord": 2
     },
-    "description": "Stone-tipped spears add 40% to hunting food."
+    "description": "Stone-tipped spears give hunters +40% food."
   },
   {
     "id": "fishing",
@@ -1042,7 +1042,7 @@ export const technologies: Tech[] = [
     "milestones": {
       "cord": 8
     },
-    "description": "Fishing nets increase catches by 75%."
+    "description": "Fishing nets give fishers +75% food."
   },
   {
     "id": "fire",
@@ -1053,7 +1053,7 @@ export const technologies: Tech[] = [
       "wood": 25,
       "stone": 10
     },
-    "description": "Assign hearth keepers to burn wood for heat. Cooking uses 1 heat/s per food worker and improves food output by up to 20%. Without fuel, ordinary food production continues."
+    "description": "Assign hearth keepers to burn wood for heat. Cooking uses 1 heat/s per food worker and provides up to +20% food. Without fuel, ordinary food production continues."
   },
   {
     "id": "pottery",
@@ -1081,12 +1081,12 @@ export const technologies: Tech[] = [
       "hides": 30,
       "preparedhides": 20
     },
-    "description": "Practice preparing hides reveals how to make durable clothing. Warm clothes improve all work by up to 25%."
+    "description": "Practice preparing hides reveals how to make durable clothing. Warm clothes provide up to +25% productivity."
   },
   {
     "id": "knives",
     "name": "Stone knives",
-    "description": "Stone blades recover 30% more hides from each hunt.",
+    "description": "Stone blades give hunters +30% hides.",
     "era": 0,
     "requires": [
       "stonepoints"
@@ -1112,7 +1112,7 @@ export const technologies: Tech[] = [
   {
     "id": "tracking",
     "name": "Tracking",
-    "description": "Recognising tracks increases hunting food by 15%.",
+    "description": "Recognising tracks gives hunters +15% food.",
     "era": 0,
     "requires": [],
     "activity": {
@@ -1138,7 +1138,7 @@ export const technologies: Tech[] = [
   {
     "id": "group",
     "name": "Communal hunting",
-    "description": "Group tactics give parties of three or more hunters 20% more food.",
+    "description": "Group tactics give parties of three or more hunters +20% food.",
     "era": 0,
     "requires": [
       "ambush"
@@ -1152,7 +1152,7 @@ export const technologies: Tech[] = [
   {
     "id": "bows",
     "name": "Bows",
-    "description": "Flexible wood and fibres increase hunting food by 25%.",
+    "description": "Flexible wood and fibres give hunters +25% food.",
     "era": 0,
     "requires": [
       "cordage",
@@ -1183,7 +1183,7 @@ export const technologies: Tech[] = [
   {
     "id": "dogs",
     "name": "Dogs",
-    "description": "Sharing food with wolves increases hunting food by 15%.",
+    "description": "Sharing food with wolves gives hunters +15% food.",
     "era": 0,
     "requires": [
       "tracking"
@@ -1201,7 +1201,7 @@ export const technologies: Tech[] = [
   {
     "id": "hooks",
     "name": "Bone hooks",
-    "description": "Bone hooks improve catches by 30%.",
+    "description": "Bone hooks give fishers +30% food.",
     "era": 0,
     "requires": [
       "fishing",
@@ -1235,7 +1235,7 @@ export const technologies: Tech[] = [
   {
     "id": "smoking",
     "name": "Fish smoking",
-    "description": "Smoking catches adds 15% to fishing food while the hearth is lit.",
+    "description": "Smoking catches gives fishers up to +15% food, depending on available heat.",
     "era": 0,
     "requires": [
       "fishing",
@@ -1251,7 +1251,7 @@ export const technologies: Tech[] = [
   {
     "id": "roasting",
     "name": "Roasting",
-    "description": "Roasting adds 15% to hunting food while the hearth is lit.",
+    "description": "Roasting gives hunters up to +15% food, depending on available heat.",
     "era": 0,
     "requires": [
       "fire"
@@ -1323,7 +1323,7 @@ export const technologies: Tech[] = [
     "activity": {
       "goatgrowth": 2
     },
-    "description": "Experience growing a healthy herd improves breeding. Tended goats reproduce 25% faster, within enclosure capacity."
+    "description": "Experience growing a healthy herd improves breeding. Tended goats gain +25% breeding speed until enclosures fill."
   },
   {
     "id": "community",
@@ -1344,7 +1344,7 @@ export const technologies: Tech[] = [
   {
     "id": "selection",
     "name": "Seed selection",
-    "description": "Saving the best grain adds 50% of base harvest.",
+    "description": "Saving the best grain gives farmers +50% base harvest.",
     "era": 0,
     "requires": [
       "agriculture"
@@ -1358,7 +1358,7 @@ export const technologies: Tech[] = [
   {
     "id": "sickles",
     "name": "Stone sickles",
-    "description": "Stone sickles add 40% of base harvest.",
+    "description": "Stone sickles give farmers +40% base harvest.",
     "era": 0,
     "requires": [
       "selection",
@@ -1391,7 +1391,7 @@ export const technologies: Tech[] = [
   {
     "id": "plough",
     "name": "Animal traction",
-    "description": "A managed herd and timber ploughs add 100% of base harvest.",
+    "description": "A managed herd and timber ploughs give farmers +100% base harvest.",
     "era": 0,
     "requires": [
       "herdmanagement",
@@ -1407,7 +1407,7 @@ export const technologies: Tech[] = [
   {
     "id": "surplus",
     "name": "Agricultural surplus",
-    "description": "Experienced farmers cultivate six more plots and gain 50% of base harvest.",
+    "description": "Experienced farmers cultivate six more plots and gain +50% base harvest.",
     "era": 0,
     "requires": [
       "selection",
@@ -1440,7 +1440,7 @@ export const technologies: Tech[] = [
   {
     "id": "grinding",
     "name": "Grinding stones",
-    "description": "Grinding grain adds 20% of base harvest.",
+    "description": "Grinding grain gives farmers +20% base harvest.",
     "era": 0,
     "requires": [
       "agriculture"
@@ -1456,7 +1456,7 @@ export const technologies: Tech[] = [
   {
     "id": "medicine",
     "name": "Herbal remedies",
-    "description": "Plant remedies improve hide preparation by 25%.",
+    "description": "Plant remedies provide +25% prepared hides.",
     "era": 0,
     "requires": [
       "hidepreparation"
@@ -1472,7 +1472,7 @@ export const technologies: Tech[] = [
   {
     "id": "linen",
     "name": "Flax weaving",
-    "description": "Combining flax with prepared hides increases clothing output by 35%.",
+    "description": "Combining flax with prepared hides gives +35% clothing output.",
     "era": 0,
     "requires": [
       "cordage",
@@ -1489,7 +1489,7 @@ export const technologies: Tech[] = [
   {
     "id": "mammothhunt",
     "name": "Mammoth drives",
-    "description": "Groups of five or more hunters recover 50% extra hides.",
+    "description": "Groups of five or more hunters gain +50% hides.",
     "era": 0,
     "requires": [
       "group",
@@ -1534,7 +1534,7 @@ const chapters: Chapter[] = [
       {id:'smelting',name:'Copper smelting',requires:['pits'],milestones:{ore:60,charcoal:30},
        description:'Smelters turn copper ore and charcoal into copper for public works and alloys.'},
       {id:'chisels',name:'Copper chisels',requires:['smelting'],milestones:{copper:45},
-       description:'Better cutting edges increase stone collection by 40%.'},
+       description:'Better cutting edges give stone collectors +40% stone.'},
     ],
   },
   {
@@ -1553,13 +1553,13 @@ const chapters: Chapter[] = [
       {id:'casting',name:'Bronze casting',requires:['tinwashing'],milestones:{tin:25,copper:120},
        description:'Cast bronze from tin and copper with charcoal. Bronze is needed for civic construction.'},
       {id:'bronzeBlades',name:'Bronze blades',requires:['casting'],milestones:{bronze:40},
-       description:'Bronze blades improve timber yield by 35% and farm harvests by 30% of base.'},
+       description:'Bronze blades provide +35% timber and +30% base harvest.'},
       {id:'writing',name:'Writing',requires:['casting','preservation'],milestones:{pottery:120,bronze:20},
        description:'Scribes use clay tablets to record harvests and labour. Build a hall of records to organise new arrivals.'},
       {id:'stewards',name:'Village stewards',requires:['writing'],project:'archive',minPeople:25,milestones:{tablets:60},
        description:'Set construction targets in Builders and choose a profession for new arrivals in Public works. Existing workers stay in their jobs.'},
-      {id:'deepMining',name:'Deep mining',requires:['prospecting'],activity:{minerTeam:120},milestones:{},description:'Three miners working together for two minutes open deeper seams. Ore yield doubles.'},
-      {id:'rotation',name:'Crop rotation',requires:['selection'],activity:{farmerTeam:180},milestones:{},description:'Three farmers tending neighbouring fields improve harvests by 50% of base.'},
+      {id:'deepMining',name:'Deep mining',requires:['prospecting'],activity:{minerTeam:120},milestones:{},description:'Three miners working together for two minutes open deeper seams. Miners gain +100% base ore output.'},
+      {id:'rotation',name:'Crop rotation',requires:['selection'],activity:{farmerTeam:180},milestones:{},description:'Three farmers tending neighbouring fields unlock +50% base harvest.'},
       {id:'city',name:'City charter',requires:['stewards','bronzeBlades'],project:'square',minPeople:40,milestones:{},
        description:'Your first city has a civic square, public records and a permanent workforce. The civic square supports 200 people.'},
     ],
@@ -1594,9 +1594,9 @@ const chapters: Chapter[] = [
       {material:'parts',label:'Machine parts',symbol:'⚙',color:'#adc49a',role:'wright',name:'Millwright',tech:'mills',input:{iron:.08,wood:.14},rate:.12,x:1900,y:760},
     ],
     ideas:[
-      {id:'mills',name:'Water mills',requires:['engineering'],project:'mill',milestones:{},description:'Millwrights make machine parts. Water power doubles the base harvest of every farmer.'},
+      {id:'mills',name:'Water mills',requires:['engineering'],project:'mill',milestones:{},description:'Millwrights make machine parts. Water power gives farmers +100% base harvest.'},
       {id:'bureaucracy',name:'Bureaucracy',requires:['mills'],milestones:{parts:120,learning:240},description:'Use a percentage of the population as a staffing target.'},
-      {id:'printing',name:'Printing',requires:['bureaucracy'],milestones:{parts:240,tablets:500},description:'Printed works double the output of scholars.'},
+      {id:'printing',name:'Printing',requires:['bureaucracy'],milestones:{parts:240,tablets:500},description:'Printed works give scholars +100% base output.'},
     ],
   },
   {
@@ -1607,8 +1607,8 @@ const chapters: Chapter[] = [
     ],
     ideas:[
       {id:'coalfields',name:'Coalfields',requires:['printing'],milestones:{learning:600},description:'Transport coal to the city to power foundries and generators.'},
-      {id:'steam',name:'Steam engines',requires:['coalfields'],project:'engines',milestones:{coal:400},description:'Steam works convert coal and iron into steel and double the output of carters.'},
-      {id:'factory',name:'Mass production',requires:['steam'],activity:{steelworkerTeam:240},milestones:{steel:160},description:'Two steelworkers together standardise production. Millwrights now produce three times their base output.'},
+      {id:'steam',name:'Steam engines',requires:['coalfields'],project:'engines',milestones:{coal:400},description:'Steam works convert coal and iron into steel. Carters gain +100% base freight output.'},
+      {id:'factory',name:'Mass production',requires:['steam'],activity:{steelworkerTeam:240},milestones:{steel:160},description:'Two steelworkers together standardise production. Millwrights gain +200% base output.'},
     ],
   },
   {
@@ -1668,11 +1668,11 @@ for (const [era,chapter] of chapters.entries()) {
 technologies.push(
   {id:'sailing',name:'Sailing',era:3,requires:['canoes','cordage','writing'],milestones:{cord:50},description:'Rig sails and record bearings. Survey a coast to launch overseas expeditions.'},
   {id:'navigation',name:'Ocean navigation',era:5,requires:['sailing','engineering'],milestones:{freight:150},description:'Cross the open ocean from surveyed islands and build merchant fleets.'},
-  {id:'pack',name:'Pack hunting',era:0,requires:['tracking'],activity:{hunterTeam:90},milestones:{},description:'Three hunters learn coordinated drives. Hunting parties gain 30% of base food.'},
+  {id:'pack',name:'Pack hunting',era:0,requires:['tracking'],activity:{hunterTeam:90},milestones:{},description:'Three hunters learn coordinated drives. Groups of three or more hunters gain +30% base food output.'},
   {id:'brewing',name:'Brewing',era:1,requires:['preservation'],activity:{surplusTime:180},milestones:{},description:'Holding 250 food for three minutes reveals fermentation. Food storage increases by 600.'},
-  {id:'alloys',name:'Refined metallurgy',era:3,requires:['casting'],activity:{smelterTeam:150},milestones:{},description:'Two smelters compare heats and improve copper yield by 50% of base.'},
-  {id:'university',name:'Universities',era:5,requires:['academy'],project:'library',activity:{scholarTeam:480},milestones:{},description:'A research community doubles base scholarship.'},
-  {id:'batteries',name:'Energy storage',era:8,requires:['electricity'],activity:{powerTime:180},milestones:{},description:'Hold 500 energy for three minutes. Solar arrays can replace coal and energy storage triples.'}
+  {id:'alloys',name:'Refined metallurgy',era:3,requires:['casting'],activity:{smelterTeam:150},milestones:{},description:'Two smelters compare heats to unlock +50% base copper output.'},
+  {id:'university',name:'Universities',era:5,requires:['academy'],project:'library',activity:{scholarTeam:480},milestones:{},description:'A research community gives scholars +100% base output.'},
+  {id:'batteries',name:'Energy storage',era:8,requires:['electricity'],activity:{powerTime:180},milestones:{},description:'Hold 500 energy for three minutes. Solar arrays can replace coal. Energy storage capacity +200%.'}
 );
 export const chapterTitle=(era:number)=>chapters[era].title;
 type Work={id:string;name:string;requires:string;after?:string;cost:Record<string,number>;effect:string};
@@ -1680,17 +1680,17 @@ export const works:Work[]=[
   {id:'granary',name:'Village granary',requires:'agriculture',cost:{wood:120,stone:80},
    effect:'Adds 800 storage to each stockpile.'},
   {id:'kiln',name:'Shaft furnace',requires:'smelting',cost:{stone:250,clay:120,copper:30},
-   effect:'Smelters produce 50% more copper from the same inputs.'},
+   effect:'Smelters gain +50% base copper output for the same inputs.'},
   {id:'archive',name:'Hall of records',requires:'writing',cost:{wood:200,stone:300,tablets:60},
    effect:'At 25 residents, unlock a preferred job for new arrivals.'},
   {id:'square',name:'Civic square',requires:'stewards',after:'granary',cost:{stone:600,wood:350,bronze:120,tablets:100},
    effect:'Support 200 people. At 40 residents with bronze blades, earn your city charter.'},
   {id:'canals',name:'Field canals',requires:'irrigation',cost:{stone:250,wood:180,clay:70},effect:'Four more fertile plots.'},
-  {id:'quarry',name:'Quarry',requires:'prospecting',cost:{wood:250,stone:120},effect:'Stone collectors gain 50% of base yield.'},
-  {id:'workshop',name:'Workshop',requires:'smelting',cost:{wood:350,copper:50},effect:'Charcoal burners produce 50% more charcoal.'},
-  {id:'roads',name:'Road network',requires:'transport',cost:{iron:90,stone:600,freight:100},effect:'Support 1,000 people, double cart capacity and unlock accounting with tablets.'},
+  {id:'quarry',name:'Quarry',requires:'prospecting',cost:{wood:250,stone:120},effect:'Stone collectors gain +50% base stone output per level.'},
+  {id:'workshop',name:'Workshop',requires:'smelting',cost:{wood:350,copper:50},effect:'Charcoal burners gain +50% base charcoal output per level.'},
+  {id:'roads',name:'Road network',requires:'transport',cost:{iron:90,stone:600,freight:100},effect:'Support 1,000 people and unlock accounting with tablets. Carters gain +100% base freight output.'},
   {id:'market',name:'Market',requires:'transport',cost:{wood:300,freight:80,tablets:60},effect:'Exchange surplus materials using freight.'},
-  {id:'school',name:'School',requires:'accounting',cost:{wood:240,tablets:150,stone:300},effect:'Unlock scholars and accelerate professional practice by 50%.'},
+  {id:'school',name:'School',requires:'accounting',cost:{wood:240,tablets:150,stone:300},effect:'Unlock scholars. Professional practice speed +50% per level.'},
   {id:'mill',name:'Water mill',requires:'engineering',cost:{iron:180,wood:450,learning:120},effect:'Power mechanical workshops and increase harvests.'},
   {id:'engines',name:'Steam works',requires:'coalfields',cost:{parts:180,iron:250,coal:300},effect:'Power steel production and steam transport.'},
   {id:'grid',name:'Electrical grid',requires:'factory',cost:{steel:400,copper:250,parts:300,freight:500},effect:'Support 100 million people and store electricity for new industries.'},
@@ -1698,8 +1698,8 @@ export const works:Work[]=[
   {id:'network',name:'National data network',requires:'computing',cost:{circuits:240,steel:450,compute:300},effect:'Support 10 billion people and enable supply planning after 500 computation.'},
   {id:'observatory',name:'Orbital observatory',requires:'ai',cost:{circuits:500,steel:900,compute:800,energy:1200},effect:'Begin the space programme.'},
   {id:'library',name:'Great library',requires:'academy',cost:{stone:600,tablets:100,learning:120},effect:'Support 10,000 people and unlock university research.'},
-  {id:'cathedral',name:'Great cathedral',requires:'mills',cost:{stone:1600,parts:90,wood:800},effect:'Bring towns together to support 100,000 people. Double base stone production.'},
-  {id:'railway',name:'National railway',requires:'steam',cost:{steel:180,iron:300,coal:150},effect:'Support one million people and triple base freight production.'},
+  {id:'cathedral',name:'Great cathedral',requires:'mills',cost:{stone:1600,parts:90,wood:800},effect:'Bring towns together to support 100,000 people. Base stone output +100%.'},
+  {id:'railway',name:'National railway',requires:'steam',cost:{steel:180,iron:300,coal:150},effect:'Support one million people. Base freight output +200%.'},
   {id:'launchpad',name:'Spaceport',requires:'modern',cost:{steel:600,parts:500,compute:300},effect:'Open the propellant industry.'},
   {id:'capsule',name:'First crewed launch',requires:'rocketry',cost:{fuel:300,circuits:100,steel:200},effect:'Complete the Earth campaign and begin orbital deliveries.'},
   {id:'outpost',name:'Mars expedition',requires:'orbit',cost:{cargo:160,food:5000,steel:400,fuel:200},effect:'Send a founding expedition with supplies for 100 settlers.'},
@@ -2484,6 +2484,13 @@ const clothingBonus = (g:Game) => Math.min(.25,(g.stock.clothing||0)/200);
 function yieldScale(g:Game,id:string,k:string,cooking:number) {
   return (1+bonusSum(modifiers(g,id,k,cooking))) * (environment(g,id)?.factor ?? 1);
 }
+
+const changeFormat = new Intl.NumberFormat('en', {
+  style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
+});
+
+// Takes a fractional change relative to the baseline, e.g. 0.5 for +50%.
+export const percentChange = (delta: number) => changeFormat.format(delta).replace('-', '−');
 
 export function productionDetails(g:Game,id:string) {
   const j=jobs.find(job=>job.id===id);

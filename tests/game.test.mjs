@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   initialState as pausedInitialState,
-  assign, setOrder,
+  percentChange, assign, setOrder,
   recruit,
   advance,
   build,
@@ -1372,3 +1372,11 @@ test('older builder jobs merge even while paused, including staffing preferences
  for(const id of ['shelters','enclosures','publicworks','builder'])assert.ok(visibleConcepts(n).has(id))
  for(const id of ['shelterbuilder','enclosurebuilder'])assert.ok(!visibleConcepts(n).has(id))
 })
+
+test('relative changes show signed percentages with a neutral zero', () => {
+  assert.equal(percentChange(1.5 - 1), '+50%');
+  assert.equal(percentChange(.65 - 1), '−35%');
+  assert.equal(percentChange(0), '0%');
+  assert.equal(percentChange(1 / 3), '+33.33%');
+  assert.equal(percentChange(35), '+3,500%');
+});

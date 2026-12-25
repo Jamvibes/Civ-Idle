@@ -15,7 +15,7 @@ export default function BuilderFocus({game,onChange,rows=crewPreview(game)}:{
   const auto=game.tech.includes('administration');
   return <div className="build-focus">
     <div className="build-caption">Construction priorities</div>
-    <p>{rows.length>1?'High gets twice the labour of Normal, and Normal twice that of Low. ':''}
+    <p>{rows.length>1?'Labour relative to Normal · Low −50% · High +100%. ':''}
       {auto?'Unused labour goes to other enabled tasks.':'Blocked tasks hold their share. Switch them off to redirect labour.'}</p>
     <div className="build-grid">
       {rows.map(r=>{

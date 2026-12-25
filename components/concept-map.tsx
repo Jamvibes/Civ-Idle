@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import {
-  jobs, luxuries, exportCost, works, builderSpeed, builderUpgrades, workFraction,
+  jobs, luxuries, exportCost, works, builderSpeed, percentChange, builderUpgrades, workFraction,
   resources,
   technologies,
   unlocked,
@@ -195,8 +195,8 @@ export default function ConceptMap({
     cooking: {
       name: 'Cooking',
       description:
-        'Automatic cooking needs 1 heat/s per assigned food worker. Full heat improves food output by 20%; shortages reduce the bonus proportionally. Hunting, gathering and farming continue without heat.',
-      summary: `+${number(heat.bonus * 100)}% food`,
+        'Automatic cooking needs 1 heat/s per assigned food worker. Full heat provides +20% food. Shortages reduce the bonus proportionally. Hunting, gathering and farming continue without heat.',
+      summary: `${percentChange(heat.bonus)} food`,
     },
   };
   const name = (id: string) =>
@@ -282,7 +282,7 @@ export default function ConceptMap({
       {
         from: 'cooking',
         to: 'food',
-        label: `+${number(heat.bonus * 100)}% food output`,
+        label: `${percentChange(heat.bonus)} food output`,
         kind: 'output',
       },
     );
@@ -338,7 +338,7 @@ export default function ConceptMap({
       edges.push({
         from: 'clothing',
         to: j.id,
-        label: `+${number(Math.min(0.25, game.stock.clothing / 200) * 100)}% productivity`,
+        label: `${percentChange(Math.min(0.25, game.stock.clothing / 200))} productivity`,
         kind: 'effect',
       });
   }
@@ -769,7 +769,7 @@ export default function ConceptMap({
                         game.tech.includes('herdmanagement')
                       ? 'Each keeper now tends up to 6 goats. Food and enclosure requirements still apply.' +
                         (game.tech.includes('breeding')
-                          ? ' Breeding experience increases herd growth by 25%.'
+                          ? ' Breeding experience gives +25% herd growth.'
                           : '')
                       : undefined) ||
                     job?.description ||
@@ -855,7 +855,7 @@ export default function ConceptMap({
                   <BuilderFocus game={game} onChange={onChange} rows={crew}/>
                   <p>{builderSpeed(game)} labour/s per builder · 100 labour per shelter, upgrade or enclosure.</p>
                   {technologies.filter(t=>builderUpgrades[t.id]&&game.tech.includes(t.id)).map(t=>
-                    <small key={t.id}>{t.name} +{builderUpgrades[t.id]*100}%<br/></small>)}
+                    <small key={t.id}>{t.name} {percentChange(builderUpgrades[t.id])}<br/></small>)}
                 </>}
                 {job&&choices.length>0&&<section className="policy">
                   <strong>Production method</strong>
@@ -864,7 +864,7 @@ export default function ConceptMap({
                     <option value="">Standard</option>
                     {choices.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
                   </select>
-                  {choices.map(m=><small key={m.id}>{m.name} · +{m.extra*100}% of base · {Object.entries(m.input).map(([k,v])=>v+' '+name(k)).join(' + ')} per unit of work</small>)}
+                  {choices.map(m=><small key={m.id}>{m.name} · {percentChange(m.extra)} of base · {Object.entries(m.input).map(([k,v])=>v+' '+name(k)).join(' + ')} per unit of work</small>)}
                   <small>Replaces standard inputs and clears the input minimum. {job.id==='farmer'?'Farmers work by hand when supplies run short.':'Switch back to Standard at any time.'}</small>
                 </section>}
                 {job && teamSize[job.id] && <p>Team practice · {teamSize[job.id]} or more working together · {Math.floor(game.activity?.[job.id+'Team']||0)} productive seconds</p>}
@@ -893,15 +893,16 @@ export default function ConceptMap({
                       <progress style={{width:'100%',accentColor:'#98bf91'}} aria-label={habitat.name} max={1} value={habitat.factor}/>
                       <p>{habitat.recovery
                         ? 'Sustains '+habitat.limit+' workers. Fewer workers speed recovery.'
-                        : habitat.limit+' plots. Extra farmers work at 35%.'}</p>
+                        : habitat.limit+' plots. Extra farmers work at 35% efficiency.'}</p>
                     </>}
                     {details.map(d=><div key={d.key}>
                       <h4 className="out-color">{resources[d.key]?.name || d.key} · {precise(d.total)}/s {game.paused?'when resumed':'gross'}</h4>
                       <div>Base per worker · {precise(d.base)}/s</div>
-                      {d.bonuses.map(b=><div key={b.name}>{b.name} +{number(b.value*100)}%</div>)}
-                      {d.clothing>0 && <div>Clothing ×{precise(1+d.clothing)}</div>}
-                      {d.cooking>0 && <div>Cooking ×{precise(1+d.cooking)}</div>}
-                      {habitat && habitat.factor<1 && <div>{habitat.name} ×{precise(habitat.factor)}</div>}
+                      {d.bonuses.map(b=><div key={b.name}>{b.name} {percentChange(b.value)} of base</div>)}
+                      {(d.clothing>0 || d.cooking>0 || (habitat && habitat.factor<1)) && <small>Applied in sequence</small>}
+                      {d.clothing>0 && <div>Clothing {percentChange(d.clothing)}</div>}
+                      {d.cooking>0 && <div>Cooking {percentChange(d.cooking)}</div>}
+                      {habitat && habitat.factor<1 && <div>{habitat.name} {percentChange(habitat.factor-1)}</div>}
                       <p>Per worker with supplies · {precise(d.perWorker)}/s</p>
                     </div>)}
                   </section>

@@ -41,7 +41,7 @@ import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, builderUpgrades, labourCost, workFraction,
+  currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, percentChange, builderUpgrades, labourCost, workFraction,
   developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
@@ -598,7 +598,7 @@ export default function Home() {
                   onChange={e=>{const n=Number(e.currentTarget.value);edit(old=>changeCrew(old,k,n))}}/>
               </label>)}</div>
               <p>Each habitat houses five more settlers. A balanced colony can grow every 20 seconds. Every 1,000 research adds 100% of base computation on Earth, up to 400%.</p>
-              <p>{c.terraformed?'Terraforming active · Half the water and oxygen upkeep.':c.shielded?'Radiation shielding active · Base power demand halved.':'Develop the settlement by building habitats and researching.'}</p>
+              <p>{c.terraformed?'Terraforming active · Water and oxygen upkeep −50%.':c.shielded?'Radiation shielding active · Base power demand −50%.':'Develop the settlement by building habitats and researching.'}</p>
               {!c.terraformed&&<button disabled={developColony(c)===c} onClick={()=>edit(developColony)}>
                 {c.shielded?'Terraform · 10 habitats and 250 research':'Build radiation shields · 3 habitats and 50 research'}
               </button>}
@@ -827,7 +827,7 @@ export default function Home() {
                           {t.name}
                           {done && ' ✓'}
                         </h3>
-                        <p>{t.description}{builderUpgrades[t.id]?' Builders gain '+builderUpgrades[t.id]*100+'% of base speed.':''}</p>
+                        <p>{t.description}{builderUpgrades[t.id]?' Builder speed '+percentChange(builderUpgrades[t.id])+' of base.':''}</p>
                         <small>
                           {[
                             ...t.requires.map(id=>technologies.find(x=>x.id===id)?.name),

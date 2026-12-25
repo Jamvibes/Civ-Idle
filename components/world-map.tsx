@@ -3,7 +3,7 @@ import LineArt from '@/components/line-art';
 import { useState } from 'react';
 import {
   type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
-  surveyRoutes,sendScouts,expeditions,recallScouts,returnTime,routeNeed,localYield,seaLanes,seaAccess,luxuries,exportCost,idlePeople,explorers,regionalPeople,
+  surveyRoutes,sendScouts,expeditions,recallScouts,returnTime,routeNeed,percentChange,localYield,seaLanes,seaAccess,luxuries,exportCost,idlePeople,explorers,regionalPeople,
   investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
   resources,compendium,campNames
 } from '@/lib/game';
@@ -140,9 +140,9 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
           <p>{d.terrain} · {d.distance} travel stages</p>
           <p>{compendium.find(x=>x.id===d.find)?.name} recorded
             {load&&(load.amount?' · Returned with '+fmt(load.amount)+' '+label(load.good):' · No room for cargo')}</p>
-          <h4>Local yields</h4>
+          <h4>Local yields vs base</h4>
           {d.goods.filter(k=>specialties(g,d).includes(k)).map(k=>
-            <div className="local-grade" key={k}><LineArt id={k} size={20}/>{label(k)} <strong>{localYield(d,k)}%</strong>
+            <div className="local-grade" key={k}><LineArt id={k} size={20}/>{label(k)} <strong>{percentChange(localYield(d,k)/100-1)}</strong>
               {luxuries.includes(k)&&<small>Market · 1 buys {1/exportCost(k)} imports</small>}</div>)}
           {d.goods.some(k=>!specialties(g,d).includes(k))&&<small>Further deposits await new discoveries.</small>}
           {d.id==='coast'&&<p>{sea?'Your harbour opens the Overseas chart.':'Discover Sailing with canoes, cordage, writing and 50 lifetime cordage.'}</p>}
