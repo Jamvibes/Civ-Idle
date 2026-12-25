@@ -34,10 +34,11 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import DiscoveryCelebrations from '@/components/discovery-celebrations';
+import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  currentTask, idlePeople, surveyRoutes, routes, sendScouts, workStatus, prioritize,
+  currentTask, idlePeople, explorers, regionalPeople, surveyRoutes, routes, workStatus, prioritize,
   developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
@@ -101,6 +102,7 @@ export default function Home() {
   const [restartOpen, setRestartOpen] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState('');
+  const [tab,setTab]=useState('workers');
   const [mapSession, setMapSession] = useState(0);
   const showHuntingGuide = game.settings?.showHuntingGuide ?? true;
   const setHuntingGuide = (show: boolean) =>
@@ -296,6 +298,7 @@ export default function Home() {
       previousDiscoveries.current = [];
       setGame(fresh);
       setReport(null);
+      setTab('workers');
       setMapSession((n) => n + 1);
       setHelp(false);
       setNotice(
@@ -541,7 +544,7 @@ export default function Home() {
             </div>
             <div className="work-count">
               <strong>{fmt(game.population - idle)}</strong>
-              <span>{game.trip?'assigned incl. 2 scouts':'assigned'}</span>
+              <span>{game.trip||regionalPeople(game)?'assigned incl. expeditions and outposts':'assigned'}</span>
             </div>
             <div className="work-count idle">
               <strong>{fmt(idle)}</strong>
@@ -571,30 +574,10 @@ export default function Home() {
             <strong>While you were away · {report.time} simulated</strong>
             {report.notes.length?report.notes.map((line,i)=><p key={i}>{line}</p>):<p>No major changes. Check storage and worker assignments.</p>}
           </section>}
-          {(options.length>0||game.trip||!!game.surveyed?.length)&&<details className="public-works">
-            <summary>Scouting · {game.trip?currentRoute?.name+' · '+duration(Math.ceil(game.trip.left))+' left':options.length?options.length+' routes available':'All routes surveyed'}</summary>
-            {game.trip&&currentRoute?<section>
-              <progress aria-label="Scouting progress" value={currentRoute.seconds-game.trip.left} max={currentRoute.seconds}/>
-              Two scouts away{game.paused?' · paused':''}
-              <p>Scouts return to the unassigned workforce. Recalling them ends this trip and spends the provisions.</p>
-              <button onClick={()=>act(g=>({...g,trip:undefined}))}>Recall scouts</button>
-            </section>:options.length>0&&<>
-              <p>Send two unassigned residents. Each trip guarantees a find and a permanent bonus, even if you already found it. Time passes while the game runs.</p>
-              {idle<2&&<p>Release {2-idle} more {idle===1?'worker':'workers'} to scout.</p>}
-              <div className="survey-options">{options.map(route=><article key={route.id}>
-                <strong>{route.name}</strong>
-                <small>{compendium.find(e=>e.id===route.find)?.name}{game.discoveries?.includes(route.find)?' ✓':''}</small>
-                <small>+{route.bonus*100}% base output · {jobs.find(j=>j.id===route.role)?.name}</small>
-                <button disabled={idle<2||game.stock.food<route.food||!ready} onClick={()=>act(g=>sendScouts(g,route.id))}>
-                  Send · {route.food} food · {duration(route.seconds)}
-                </button>
-              </article>)}</div>
-            </>}
-            {game.surveyed?.map(id=>{
-              const r=routes.find(route=>route.id===id)!;
-              return <p key={id}>✓ {r.name} · {jobs.find(j=>j.id===r.role)?.name} +{r.bonus*100}%</p>
-            })}
-          </details>}
+          {tab!=='world'&&(options.length>0||game.trip||!!game.surveyed?.length)&&<button className="world-link" onClick={()=>setTab('world')}>
+            <span>◎ World · {game.trip?currentRoute?.name+' · '+duration(Math.ceil(game.trip.left*2/explorers(game)))+' left':options.length?options.length+' routes to explore':(game.surveyed?.length||0)+' territories surveyed'}</span>
+            <span>{regionalPeople(game)?regionalPeople(game)+' regional residents · ':''}Open map →</span>
+          </button>}
           {(['mars','stars'] as const).map(world=>{
             const c=game[world];
             if(!c)return null;
@@ -711,18 +694,19 @@ export default function Home() {
                 inputs slow that job. An empty food stockpile has no penalty.
                 Non-food jobs wait until food production exceeds village upkeep
                 and assigned job inputs. Food producers always work. Tool discoveries permanently improve specific jobs.
-                Rest crowded hunting, gathering, fishing and forestry areas to restore yields.
+                Find territories on the World tab. Scouts temporarily leave the workforce. Outpost residents share the population total and consume food once. Rest crowded hunting, gathering, fishing and forestry areas to restore yields.
                 Gather wild grains and find fresh water to learn cultivation. Saves and up to 8 hours of
                 offline progress stay in this browser.
               </p>
               <button onClick={() => setHelp(false)}>Got it</button>
             </div>
           )}
-          <Tabs defaultValue="workers">
+          <Tabs value={tab} onValueChange={value=>setTab(String(value))}>
             <TabsList variant="line" className="main-tabs">
               <TabsTrigger value="workers">
                 <Network /> Settlement map
               </TabsTrigger>
+              <TabsTrigger value="world">World</TabsTrigger>
               <TabsTrigger value="research">
                 <FlaskConical /> Discoveries{' '}
                 <span className="tab-count">{game.tech.length}</span>
@@ -741,6 +725,9 @@ export default function Home() {
                 showHuntingGuide={ready && showHuntingGuide}
                 onDismissGuide={() => setHuntingGuide(false)}
               />
+            </TabsContent>
+            <TabsContent value="world">
+              <WorldMap key={mapSession} game={game} onChange={setGame} openHome={()=>setTab('workers')}/>
             </TabsContent>
             <TabsContent value="compendium">
               <div className="list-heading">
@@ -847,7 +834,7 @@ export default function Home() {
       </main>
       <footer>
         CIV IDLE <span>From camp to the stars.</span>
-        <span>Scouting update · Local autosave · 8h offline progress</span>
+        <span>World map preview · Local autosave · 8h offline progress</span>
       </footer>
     </div>
   );

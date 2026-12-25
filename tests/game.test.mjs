@@ -1009,3 +1009,94 @@ test('opening guidance tracks practice, finds and lifetime production after spen
  g.tech.push('city')
  assert.equal(currentTask(g),undefined)
 })
+
+import {atlas,knownLand,invest,configureCamp,regionalPeople,tradeReport,specialties,campRates,explorers} from '../lib/game.ts'
+
+function region(){
+ const g=stable()
+ g.worldSeed=4321;g.tech=['tracking','agriculture','community','fire','clayworking']
+ g.population=40;g.stock.food=600;g.stock.wood=600;g.stock.stone=600
+ g.surveyed=['grass','bend','forest','bank','ridge','peaks']
+ return g
+}
+test('geography stays independent of random finds, and frontier routes hide their descendants',()=>{
+ const g=stable();g.worldSeed=35
+ assert.equal(knownLand(g).length,0)
+ g.tech=['tracking'];g.workers={hunter:2,gatherer:3}
+ assert.ok(!knownLand(g).some(d=>d.id==='peaks'))
+ assert.deepEqual(atlas(g),atlas(advance(g,300)))
+ assert.notDeepEqual(atlas(g),atlas({...g,worldSeed:123456}))
+ assert.deepEqual(atlas(g),atlas(JSON.parse(JSON.stringify(g))))
+ g.surveyed=['ridge']
+ assert.ok(knownLand(g).some(d=>d.id==='peaks'))
+ delete g.worldSeed
+ const n=advance(g,1)
+ assert.ok(validSave(n))
+ assert.deepEqual(atlas(n),atlas(advance(n,120)))
+})
+test('larger exploration parties take less time and cannot be reassigned',()=>{
+ const g=region();g.surveyed=[]
+ const n=sendScouts(g,'bend',6)
+ assert.equal(explorers(n),6)
+ assert.equal(idlePeople(n),34)
+ assert.equal(assign(n,'hunter',35),n)
+ assert.ok(advance(n,14).trip)
+ assert.ok(!advance(n,15).trip)
+ assert.equal(sendScouts(g,'bend',7),g)
+ assert.ok(!validSave({...n,trip:{...n.trip,team:-2}}))
+})
+test('outposts spend once, share the population and can return residents',()=>{
+ const g=region()
+ assert.equal(invest(g,'coast','found'),g)
+ const poor={...g,stock:{...g.stock,wood:1}}
+ assert.equal(invest(poor,'grass','found'),poor)
+ const n=invest(g,'forest','found')
+ assert.equal(n.stock.wood,500)
+ assert.equal(invest(n,'forest','found'),n)
+ assert.equal(regionalPeople(n),5)
+ assert.equal(idlePeople(n),35)
+ assert.equal(assign(n,'hunter',36),n)
+ assert.equal(configureCamp(n,'forest',{people:7}),n)
+ assert.equal(configureCamp(n,'forest',{automatic:true}),n)
+ assert.equal(configureCamp(n,'forest',{product:'charcoal'}),n)
+ assert.equal(idlePeople(configureCamp(n,'forest',{people:0})),40)
+ assert.ok(validSave(n))
+ assert.ok(!validSave({...n,camps:{forest:{...n.camps.forest,stock:{wood:-5}}}}))
+})
+test('outpost deliveries conserve timber, share food upkeep once, and simulate offline',()=>{
+ const g=invest(region(),'forest','found')
+ const flow=tradeReport(g).forest
+ const n=advance(g,1)
+ assert.ok(flow.waiting&&flow.sent<flow.output)
+ assert.ok(Math.abs(n.stock.wood-g.stock.wood+n.camps.forest.stock.wood-flow.output)<1e-8)
+ assert.ok(Math.abs(g.stock.food-n.stock.food-g.population*.15)<1e-8)
+ assert.deepEqual(advance(g,20),advance(advance(g,6),14))
+ assert.deepEqual(advance({...g,paused:true},60).camps,g.camps)
+ g.stock.food=0
+ assert.equal(advance(g,1).stock.wood,g.stock.wood)
+})
+test('technology reveals ore and manufacturing, and better roads clear local storage',()=>{
+ const g=invest(region(),'forest','found')
+ const hill=atlas(g).find(d=>d.id==='ridge')
+ assert.ok(!specialties(g,hill).includes('ore'))
+ g.tech.push('prospecting','pits','transport','administration')
+ assert.ok(specialties(g,hill).includes('ore'))
+ g.stock.iron=150
+ const n=invest(g,'forest','road')
+ assert.ok(tradeReport(n).forest.limit>tradeReport(g).forest.limit)
+ const m=configureCamp(n,'forest',{product:'charcoal',automatic:true})
+ assert.ok(advance(m,2).stock.charcoal>0)
+ assert.ok(validSave(m))
+ assert.equal(campRates({...m.camps.forest,people:1},atlas(m).find(d=>d.id==='forest')).porters,0)
+})
+test('relays consume only spare capacity at the receiving village',()=>{
+ const g=region();g.tech.push('transport')
+ let n=invest(invest(g,'bend','found'),'bank','found')
+ n=configureCamp(n,'bend',{porters:4})
+ n=configureCamp(n,'bank',{relay:true})
+ const flow=tradeReport(n)
+ assert.ok(flow.bank.via>0)
+ assert.ok(flow.bank.via+flow.bend.sent<=flow.bend.limit+1e-8)
+ n=configureCamp(n,'bend',{people:0})
+ assert.equal(tradeReport(n).bank.via,0)
+})

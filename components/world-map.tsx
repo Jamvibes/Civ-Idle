@@ -1,0 +1,149 @@
+'use client';
+import { useState } from 'react';
+import {
+  type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
+  surveyRoutes,sendScouts,routes,idlePeople,explorers,regionalPeople,
+  investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
+  resources,jobs,compendium,campNames
+} from '@/lib/game';
+
+const fmt=(n:number)=>n.toLocaleString('en',{maximumFractionDigits:2,notation:n>=100000?'compact':'standard'});
+const label=(k:string)=>resources[k]?.name||k;
+const style:Record<string,string>={
+  bank:'earth',bend:'water',coast:'water',lake:'water',ridge:'rock',peaks:'rock',grass:'grain'
+};
+const signs:Record<string,string>={earth:'◆',water:'≈',rock:'▲',grain:'✧',forest:'♠'};
+const home={id:'home',x:360,y:262,name:'Home'};
+type Props={game:Game;onChange:(fn:(g:Game)=>Game)=>void;openHome:()=>void};
+
+export default function WorldMap({game:g,onChange,openHome}:Props){
+  const [selected,select]=useState(g.trip?.id||'home');
+  const [team,setTeam]=useState(2);
+  const [compact,collapse]=useState(false);
+  const land=knownLand(g);
+  const explored=(id:string)=>!!g.surveyed?.includes(id);
+  const open=surveyRoutes(g);
+  const d=land.find(p=>p.id===selected);
+  const route=routes.find(r=>r.id===selected);
+  const idle=idlePeople(g);
+  const c=g.camps?.[selected];
+  const flows=tradeReport(g);
+  const f=flows[selected];
+  const info=d&&c?campRates(c,d):null;
+  const sites=Object.keys(g.camps||{}).length;
+  const title=(p:District)=>explored(p.id)?p.name:g.trip?.id===p.id?'Exploring':open.some(r=>r.id===p.id)?'Uncharted':'Beyond reach';
+  const update=(patch:Partial<Pick<Camp,'people'|'product'|'porters'|'automatic'|'relay'>>)=>onChange(n=>configureCamp(n,selected,patch));
+  const color=(id:string)=>{
+    const flow=flows[id];
+    if(!flow||!g.camps?.[id]?.people)return '';
+    if(flow.fed<1||flow.waiting&&flow.sent>=flow.limit-1e-6)return 'congested';
+    return flow.waiting||flow.sent>=flow.limit*.85?'busy':'clear';
+  };
+  function build(p:District,action:Investment){
+    const offer=investment(g,p,action);
+    const short=Object.entries(offer.cost).some(([k,n])=>g.stock[k]<n);
+    return <div className="atlas-purchase" key={action}>
+      <button disabled={!!offer.need||short} onClick={()=>onChange(n=>invest(n,p.id,action))}>{offer.name}</button>
+      <small>{Object.entries(offer.cost).map(([k,n])=><span key={k} className={g.stock[k]<n?'scarce':''}>{fmt(n)} {label(k)} </span>)}</small>
+      {offer.need&&<small>{offer.need}</small>}
+    </div>
+  }
+  const active=land.find(x=>x.id===g.trip?.id);
+  const visible=land.filter(p=>!compact||g.camps?.[p.id]||p.id===selected||p.id===active?.id);
+  return <section className="atlas">
+    <header><div><small>THE SURROUNDING LANDS</small><h2>Home region</h2></div>
+      <span>{g.surveyed?.length||0} / {atlas(g).length} surveyed · {sites} outposts · {fmt(idle)} idle</span>
+      {sites>0&&<button aria-pressed={compact} onClick={()=>collapse(!compact)}>{compact?'Show all':'Routes only'}</button>}
+    </header>
+    {g.trip&&active&&<button className="atlas-trip" onClick={()=>select(active.id)}>
+      {explorers(g)} explorers · {routes.find(x=>x.id===active.id)?.name} · {Math.ceil(g.trip.left*2/explorers(g))}s {g.paused?'paused':'left'}
+    </button>}
+    <div className="atlas-body">
+      <div>
+        <div className="atlas-field" aria-label="Regional map">
+          <svg viewBox="0 0 720 520" aria-hidden="true">
+            {[100,175,255,320].map(n=><circle key={n} cx="360" cy="262" r={n} className="atlas-ring"/>)}
+            {visible.map(p=>{
+              const parent=visible.find(x=>x.id===p.parent)||home;
+              const dest=g.camps?.[p.id]?home:parent;
+              return <g key={p.id}>
+                <line x1={dest.x} y1={dest.y} x2={p.x} y2={p.y} className={color(p.id)||(explored(p.id)?'known':'unknown')}/>
+                {(g.camps?.[p.id]?.relay||flows[p.id]?.via>0)&&<line x1={parent.x} y1={parent.y} x2={p.x} y2={p.y} className="relay"/>}
+              </g>
+            })}
+          </svg>
+          <button className="atlas-node capital" aria-pressed={selected==='home'} onClick={()=>select('home')}><b>⌂</b>Home<small>{fmt(g.population-regionalPeople(g))}</small></button>
+          {visible.map(p=>{
+            const kind=style[p.id]||'forest',known=explored(p.id);
+            const local=g.camps?.[p.id];
+            return <button key={p.id} style={{left:p.x/7.2+'%',top:p.y/5.2+'%'}}
+              className={'atlas-node '+(known?kind:'fog')+' '+color(p.id)}
+              aria-label={known?p.name:routes.find(r=>r.id===p.id)?.name} aria-pressed={selected===p.id}
+              onClick={()=>select(p.id)}>
+              <b>{known?signs[kind]:active?.id===p.id?'…':'?'}</b>
+              {title(p)}
+              {local&&<small>{local.people} · {resources[local.product]?.symbol}</small>}
+            </button>
+          })}
+        </div>
+        <div className="atlas-key"><span>┄ Frontier</span><span className="clear">● Flowing</span><span className="busy">● Near limit</span><span className="congested">● Constrained</span><span style={{color:"#c2b2ee"}}>┄ Relay</span></div>
+      </div>
+      <aside>
+        <select aria-label="Select territory" value={d?.id||'home'} onChange={e=>select(e.target.value)}>
+          <option value="home">Home settlement</option>
+          {land.map(p=><option key={p.id} value={p.id}>{explored(p.id)?p.name:routes.find(r=>r.id===p.id)?.name}</option>)}
+        </select>
+        {!d?<><h3>{worldOpen(g)?'Choose a route':'Beyond the camp'}</h3>
+          {!worldOpen(g)?<p>Discover tracking or reach 100 gatherer worker-seconds to reveal the first paths. Gathering practice · {Math.min(100,Math.floor(g.activity?.gatherer||0))} / 100</p>:<>
+            <p>Select a circle to explore. Surveying reveals terrain and deposits. A permanent outpost needs village traditions and 30 residents.</p>
+            <p>{regionalPeople(g)} residents in outposts · {explorers(g)} exploring</p>
+            {land.filter(p=>g.camps?.[p.id]).map(p=><button className="atlas-row" key={p.id} onClick={()=>select(p.id)}>
+              {p.name} · {label(flows[p.id].good)} <span className={color(p.id)}>{fmt(flows[p.id].sent)}/s</span>
+            </button>)}
+          </>}
+          <button onClick={openHome}>Return to settlement</button>
+        </>:route&&!explored(d.id)?<>
+          <h3>{route.name}</h3>
+          <p>{d.distance} travel stages · survey for {compendium.find(x=>x.id===route.find)?.name}</p>
+          <p>Permanent bonus · {jobs.find(j=>j.id===route.role)?.name} +{route.bonus*100}% of base</p>
+          {g.trip?.id===d.id?<><progress value={route.seconds-g.trip.left} max={route.seconds} aria-label="Survey progress"/>
+            <p>Explorers return to the idle workforce. Recall ends this trip without returning the food.</p>
+            <button onClick={()=>onChange(n=>({...n,trip:undefined}))}>Recall explorers</button></>:g.trip?<p>Wait for the current expedition to return.</p>:!open.some(x=>x.id===d.id)?
+            <p>{d.id==='ridge'?'Discover agriculture to cross the ridge.':'Survey the riverbed first.'}</p>:<>
+              <label>Explorers · {team}<input type="range" min={2} max={6} value={team} onChange={e=>setTeam(+e.target.value)}/></label>
+              <p>{fmt(g.stock.food)} food in reserve · {fmt(idle)} idle. A larger party travels faster.</p>
+              <button disabled={idle<team||g.stock.food<route.food} onClick={()=>onChange(n=>sendScouts(n,d.id,team))}>Send · {route.food} food · {Math.ceil(route.seconds*2/team)}s</button>
+              {idle<team&&<p>Release {team-idle} more from the settlement.</p>}
+            </>}
+        </>:<>
+          <h3>{d.name}</h3>
+          <p>{d.terrain} · {d.distance} travel stages · {d.richness}% yield</p>
+          <p>{specialties(g,d).map(label).join(' · ')}{d.goods.some(k=>!specialties(g,d).includes(k))?' · Further deposits unknown':''}</p>
+          {route&&<small>Survey bonus · {jobs.find(j=>j.id===route.role)?.name} +{route.bonus*100}%</small>}
+          {!c?<><p>Move five idle residents here. One starts as a porter. Each resident still eats 0.15 food/s.</p>{build(d,'found')}</>:info&&<>
+            <h4>{campNames[c.tier]} · {c.people} / {beds[c.tier]} residents</h4>
+            <div className="atlas-recruit"><button disabled={!c.people} onClick={()=>update({people:c.people-1})}>−1</button>
+              <button disabled={idle<1||c.people>=beds[c.tier]} onClick={()=>update({people:c.people+1})}>+1</button>
+              <button disabled={!c.people} onClick={()=>update({people:0})}>Recall all</button></div>
+            <label>Specialisation<select value={c.product} onChange={e=>update({product:e.target.value})}>
+              {specialties(g,d).map(k=><option key={k} value={k}>{label(k)}{!d.goods.includes(k)?' · process locally':''}</option>)}
+            </select></label>
+            <label>Porters · {info.porters} / {c.people}<input type="range" min={0} max={c.people} disabled={!c.people||c.automatic} value={info.porters} onChange={e=>update({porters:+e.target.value})}/></label>
+            {g.tech.includes('administration')&&<label><input type="checkbox" checked={c.automatic} onChange={()=>update({automatic:!c.automatic})}/> Auto-assign porters and use spare relay capacity</label>}
+            {!d.goods.includes(c.product)&&<p>Local workers collect and process the raw material here. Only finished goods need transport.</p>}
+            <p>{c.people-info.porters} producers · {fmt(info.rate)} {label(c.product)} each/s</p>
+            <p>{roadNames[c.road]} · {fmt(f.sent)} / {fmt(f.limit)} shipped/s<br/>Local production · {fmt(f.output)}/s<br/>Food upkeep · {fmt(f.food)}/s</p>
+            {c.people===0?<p>Unstaffed. Stored goods are safe.</p>:f.fed<1?<p className="congested">Short of food or inbound capacity. Increase food or add porters.</p>:f.waiting&&<p className="busy">{f.sent>=f.limit-1e-6?'Exports limited. Add porters or upgrade the route.':'Check storage at home.'}</p>}
+            {Object.keys({...c.stock,[c.product]:0}).map(k=><div key={k}><small>{label(k)} · {fmt(c.stock[k]||0)} / {stores[c.tier]} stored</small><progress max={stores[c.tier]} value={c.stock[k]||0}/></div>)}
+            {g.tech.includes('transport')&&g.camps?.[d.parent]&&<label><input type="checkbox" checked={c.relay||c.automatic} disabled={c.automatic} onChange={()=>update({relay:!c.relay})}/> Relay via {land.find(x=>x.id===d.parent)?.name} · {fmt(f.via)}/s</label>}
+            <small>Storage fills when exports lag. Production above the local limit is lost. Villages and towns increase beds, output and storage.</small>
+            {c.tier<2&&build(d,'expand')}
+            {c.road<2&&build(d,'road')}
+            {d.water&&c.road<3&&build(d,'canal')}
+            {c.road<4&&g.tech.includes('steam')&&build(d,'rail')}
+          </>}
+        </>}
+      </aside>
+    </div>
+  </section>
+}

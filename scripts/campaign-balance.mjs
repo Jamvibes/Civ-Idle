@@ -1,8 +1,8 @@
-import {advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
+import {sendScouts,invest,configureCamp,regionalPeople,idlePeople,advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
 import {pathToFileURL} from 'node:url'
 
-export function campaign(seed){
- let g=initialState();g.paused=false;g.randomSeed=seed;g.workers={hunter:2,gatherer:3}
+export function campaign(seed,expand=false){
+ let g=initialState();g.paused=false;g.randomSeed=seed;g.worldSeed=seed;g.workers={hunter:2,gatherer:3}
  const times={}
  for(let t=10;t<=60000;t+=10){
   if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
@@ -12,6 +12,31 @@ export function campaign(seed){
   for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','hunter','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer','chemist','pilot']){
    const goal=g.tech.includes('city')?(targets[id]||1):1
    if(seen.has(id)&&(g.workers[id]||0)<goal)g=assign(g,id,1)
+  }
+  if(expand){
+    if(!g.trip){
+      for(const id of ['grass','bend','bank','forest','grove','ridge','peaks','reeds','coast','lake']){
+        const next=sendScouts(g,id)
+        if(next!==g){g=next;break}
+      }
+    }
+    if(g.population>=30&&idlePeople(g)>=5){
+      for(const id of ['forest','grass','ridge','peaks']){
+        if(g.camps?.[id])continue
+        const n=invest(g,id,'found')
+        if(n===g)continue
+        g=configureCamp(n,id,{porters:2})
+        times.firstCamp??=t
+        break
+      }
+    }
+    for(const id of Object.keys(g.camps||{})){
+      const c=g.camps[id]
+      if(!c.road&&g.tech.includes('transport'))g=invest(g,id,'road')
+      if(g.tech.includes('administration')&&!c.automatic)g=configureCamp(g,id,{automatic:true})
+      if(id==='peaks'&&g.tech.includes('coalfields')&&c.product!=='coal')g=configureCamp(g,id,{product:'coal'})
+      if(id==='ridge'&&g.tech.includes('prospecting')&&c.product!=='ore')g=configureCamp(g,id,{product:'ore'})
+    }
   }
   if(g.tech.includes('factory')&&!g.methods?.farmer)g=chooseMethod(g,'farmer','tractors')
   if(g.mars&&!g.mars.crew.solar){
@@ -25,8 +50,9 @@ export function campaign(seed){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  console.log(technologies.length,'discoveries. Times in simulated seconds.')
  for(let seed=1;seed<=8;seed++){
-  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0)
-  console.log(seed,times,g.population,validSave(g))
-  if(!times.stars||!validSave(g)||g.tech.length!==technologies.length)process.exitCode=1
+  const expand=process.argv.includes('--world')
+  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0,expand)
+  console.log(seed,times,g.population,regionalPeople(g),validSave(g))
+  if((expand&&!times.firstCamp)||!times.stars||!validSave(g)||g.tech.length!==technologies.length)process.exitCode=1
  }
 }

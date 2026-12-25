@@ -79,8 +79,18 @@ The campaign has 13 chapters and 84 technologies. The original circles, passive 
 
 Opening goals track lifetime production and practice. Spending supplies leaves progress intact. Discoveries are listed newest first, with timestamps for discoveries made after this update.
 
-Tracking or 100 gatherer worker-seconds opens scouting. Each one-time route needs two idle residents and provisions. Natural exploration continues. A survey guarantees its find and adds a permanent bonus even if the find was already known. The river unlocks a clay survey. Scouts remain part of the population and cannot be reassigned until they return. Early recall spends the provisions.
+Tracking or 100 gatherer worker-seconds opens scouting. Each one-time route needs at least two idle residents and provisions. Natural exploration continues. A survey guarantees its find and adds a permanent bonus even if the find was already known. The river unlocks a clay survey. Scouts remain part of the population and cannot be reassigned until they return. Early recall spends the provisions.
 
 Public works shows the average percentage delivered across required materials. Low supply identifies materials that would miss the next second of deliveries. Reserve one non-food input to take its normal delivery before competing jobs. Changing projects clears the reservation and keeps deliveries.
 
 Reopening an active save after a minute shows the simulated duration, largest stock changes, new discoveries and construction progress. Paused saves remain paused.
+
+## World map preview
+
+Choose World beside Settlement map. Tracking or 100 gatherer worker-seconds reveals initial paths. The terrain seed persists independently of hunting rolls. The ten territories have variable richness, distance and connections. Older surveys and trips carry over. Explorers are temporarily assigned in groups of two to six. Travel time scales with party size.
+
+With Village traditions and 30 residents, five idle people can establish an outpost in a surveyed territory. Founding spends 100 timber, 60 food and 20 stone per stage. Outpost residents count towards the existing population. Recalling everyone preserves buildings and local inventory. Villages and towns add beds, production bonuses and storage. Discoveries unlock additional minerals and local processing. A processing specialisation combines gathering with processing in one job.
+
+The capital supplies food and receives exports over the same connection, with separate capacity each way. Food settlements contribute to the shared food supply. Overland tracks and paved roads, waterfront canals and railways increase carrying capacity. Surplus waits locally up to the storage limit. A relay can use spare room at a neighbouring settlement. Administration enables optional porter assignment and automatic relay use. Routes only hides unused territory. The full settlement economy remains playable without regional expansion.
+
+Run `node --experimental-strip-types scripts/campaign-balance.mjs --world` and repeat without the flag for eight matched starts. The regional script surveys the frontier, founds four outposts, improves roads and uses local managers. This measures a scripted path. Player pacing and very large regional economies need further playtesting.

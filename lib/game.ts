@@ -1,6 +1,8 @@
 export type Game = {
+  worldSeed?:number;
+  camps?:Record<string,Camp>;
   surveyed?:string[];
-  trip?:{id:string;left:number};
+  trip?:{id:string;left:number;team?:number};
   priority?:string;
   milestones?:Record<string,number>;
   methods?:Record<string,string>;
@@ -484,6 +486,192 @@ export const compendium = [
     "job": "hunter"
   }
 ];
+// The terrain seed is separate from the changing random stream used by hunting.
+export type District = {
+  id:string; name:string; terrain:string; parent:string; x:number; y:number;
+  distance:number; richness:number; water:boolean; goods:string[];
+};
+export type Camp = {
+  people:number; porters:number; tier:number; road:number; product:string;
+  stock:Record<string,number>; automatic:boolean; relay:boolean;
+};
+type Site = [string,string,string[],boolean];
+const terrain:Record<string,Site>={
+  bend:['River Bend','Floodplain',['food','clay'],true],
+  grass:['Amber Fields','Prairie',['food','fibres'],false],
+  bank:['Red Bluffs','Riverbank',['clay','stone'],true],
+  reeds:['Reed Marsh','Wetlands',['fibres','food'],true],
+  ridge:['Goat Ridge','Foothills',['stone','hides','ore'],false],
+  forest:['Pine Hollow','Forest',['wood','hides'],false],
+  peaks:['High Pass','Mountains',['stone','ore','coal'],false],
+  coast:['Salt Bay','Coast',['food','clay'],true],
+  grove:['Cedar Vale','Woodland',['wood','fibres'],false],
+  lake:['Mirror Lake','Lake',['food','stone'],true],
+};
+const deposits:Record<string,string>={clay:'clayworking',fibres:'fibres',ore:'prospecting',coal:'coalfields'};
+const yields:Record<string,number>={food:1.65,wood:.85,stone:1,ore:.56,coal:.65,clay:1,fibres:1,hides:.4};
+const crafts:Record<string,{raw:string;tech:string;ratio:number}>={
+  charcoal:{raw:'wood',tech:'pits',ratio:.5},
+  preparedhides:{raw:'hides',tech:'hidepreparation',ratio:.65},
+  cord:{raw:'fibres',tech:'cordage',ratio:.45},
+};
+// Reuse geography during extended offline simulation. The cache holds only the last seed.
+let terrainCache:{seed:number;land:District[]}|undefined;
+export function atlas(g:Game):District[]{
+  let seed=g.worldSeed??123456789;
+  const original=seed;
+  if(terrainCache?.seed===seed)return terrainCache.land;
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  const flip=rand()<.5?-1:1;
+  const north=rand()<.5?'forest':'grove';
+  const south=north==='forest'?'grove':'forest';
+  const places:[string,string,number,number][]=[
+    ['bend','home',-142,-36],['grass','home',140,-43],['reeds','home',-75,119],
+    ['bank','bend',-259,-116],['ridge','grass',247,-130],
+    [north,rand()<.5?'grass':'bend',0,-175],
+    [south,'grass',241,35],['peaks','ridge',133,-201],
+    ['coast','reeds',-236,143],['lake',rand()<.5?'reeds':south,111,157],
+  ];
+  const land=places.map(([id,parent,x,y])=>{
+    const [name,kind,goods,water]=terrain[id];
+    return {id,parent,name,terrain:kind,goods,water,x:360+x*flip+Math.round(rand()*14-7),
+      y:262+y+Math.round(rand()*14-7),distance:(parent==='home'?1:2)+Math.floor(rand()*2),
+      richness:90+Math.floor(rand()*7)*10};
+  });
+  terrainCache={seed:original,land};
+  return land;
+}
+export function worldOpen(g:Game){
+  return !!g.surveyed?.length||!!g.trip||g.tech.includes('tracking')||(g.activity?.gatherer||0)>=100;
+}
+export function knownLand(g:Game){
+  if(!worldOpen(g))return [];
+  const available=surveyRoutes(g);
+  return atlas(g).filter(d=>g.surveyed?.includes(d.id)||available.some(r=>r.id===d.id)||d.parent==='home'||
+    g.surveyed?.includes(d.parent)||g.trip?.id===d.id);
+}
+export function specialties(g:Game,d:District){
+  const base=d.goods.filter(k=>!deposits[k]||g.tech.includes(deposits[k]));
+  return base.concat(Object.keys(crafts).filter(k=>base.includes(crafts[k].raw)&&g.tech.includes(crafts[k].tech)));
+}
+export const regionalPeople=(g:Game)=>g.camps?Object.values(g.camps).reduce((n,c)=>n+c.people,0):0;
+export const explorers=(g:Game)=>g.trip?(g.trip.team??2):0;
+export const beds=[6,16,48];
+export const stores=[120,600,3000];
+export const roadNames=['Footpath','Cart track','Paved road','Canal','Railway'];
+export const campNames=['Outpost','Village','Town'];
+export type Investment='found'|'expand'|'road'|'canal'|'rail';
+export function investment(g:Game,d:District,action:Investment):{name:string;cost:Record<string,number>;need:string}{
+  const c=g.camps?.[d.id];
+  if(action==='found')return {name:'Found outpost',cost:{wood:100,food:60,stone:20*d.distance},
+    need:!g.tech.includes('community')?'Discover village traditions':g.population<30?'Reach 30 residents':idlePeople(g)<5?'Free five residents':''};
+  if(action==='expand')return c?.tier===0?
+    {name:'Grow into a village',cost:{wood:180,stone:120,pottery:30},need:g.tech.includes('city')?'':'Earn a city charter'}:
+    {name:'Grow into a town',cost:{wood:500,iron:140,tablets:100},need:g.tech.includes('administration')?'':'Discover administration'};
+  if(action==='rail')return {name:'Build railway',cost:{steel:80*d.distance,coal:100},need:built(g,'railway')?'':'Build the national railway'};
+  if(action==='canal')return {name:'Dig canal',cost:{stone:150*d.distance,wood:160},need:!d.water?'Waterway required':built(g,'canals')?'':'Build field canals'};
+  return c?.road===0?{name:'Lay cart track',cost:{wood:70*d.distance,iron:15},need:g.tech.includes('transport')?'':'Discover wheeled transport'}:
+    {name:'Pave road',cost:{stone:120*d.distance,freight:60},need:built(g,'roads')?'':'Build the road network'};
+}
+export function invest(g:Game,id:string,action:Investment):Game{
+  const d=atlas(g).find(d=>d.id===id);
+  if(!d||!g.surveyed?.includes(id))return g;
+  const camp=g.camps?.[id],offer=investment(g,d,action);
+  if(offer.need||!!camp===(action==='found'))return g;
+  if(camp&&((action==='expand'&&camp.tier>=2)||(action==='road'&&camp.road>=2)||
+    (action==='canal'&&camp.road>=3)||(action==='rail'&&camp.road>=4)))return g;
+  const n=structuredClone(g);
+  if(!pay(n,offer.cost))return g;
+  if(!camp){
+    const product=specialties(g,d)[0];
+    if(!product)return g;
+    (n.camps??={})[id]={product,people:5,porters:1,tier:0,road:0,stock:{},automatic:false,relay:false};
+  }else{
+    const c=n.camps![id];
+    if(action==='expand')c.tier++;
+    else c.road=action==='rail'?4:action==='canal'?3:c.road+1;
+  }
+  return n;
+}
+export function configureCamp(g:Game,id:string,patch:Partial<Pick<Camp,'people'|'porters'|'product'|'automatic'|'relay'>>):Game{
+  const old=g.camps?.[id];
+  if(!old||!Object.hasOwn(g.camps!,id)||Object.keys(patch).some(k=>!['people','porters','product','automatic','relay'].includes(k)))return g;
+  const c={...old,...patch};
+  if(patch.people!==undefined&&patch.porters===undefined)c.porters=Math.min(c.porters,c.people);
+  const n={...g,camps:{...g.camps,[id]:c}};
+  return validSave(n)?n:g;
+}
+function validWorld(g:Game){
+  if(g.worldSeed!==undefined&&(!Number.isInteger(g.worldSeed)||g.worldSeed<0||g.worldSeed>4294967295))return false;
+  if(g.camps===undefined)return true;
+  if(!g.camps||typeof g.camps!=='object'||Array.isArray(g.camps))return false;
+  const land=atlas(g);
+  const whole=(v:number,limit:number)=>Number.isInteger(v)&&v>=0&&v<=limit;
+  return Object.entries(g.camps).every(([id,c])=>{
+    const d=land.find(x=>x.id===id);
+    if(!d||!g.surveyed?.includes(id)||!c||!whole(c.tier,2)||!whole(c.road,4))return false;
+    const goods=specialties(g,d);
+    return whole(c.people,beds[c.tier])&&whole(c.porters,c.people)&&goods.includes(c.product)&&
+      typeof c.automatic==='boolean'&&(!c.automatic||g.tech.includes('administration'))&&
+      typeof c.relay==='boolean'&&(!c.relay||g.tech.includes('transport')&&!!g.camps?.[d.parent])&&
+      (c.road!==3||d.water)&&!!c.stock&&typeof c.stock==='object'&&!Array.isArray(c.stock)&&
+      Object.entries(c.stock).every(([k,v])=>goods.includes(k)&&Number.isFinite(v)&&v>=0&&v<=stores[c.tier]+1e-6);
+  });
+}
+export function campRates(c:Camp,d:District){
+  const craft=crafts[c.product];
+  const rate=yields[craft?.raw||c.product]*d.richness/100*(craft?.ratio??1)*(1+.25*c.tier);
+  const route=[1.8,4,9,16,48][c.road]/(1+.35*(d.distance-1));
+  // Compare both integers around the intersection of output and haulage.
+  let porters=c.porters;
+  if(c.automatic){
+    const low=Math.max(0,Math.floor((rate*c.people-.45)/(rate+route)));
+    const shipped=(n:number)=>Math.min(rate*(c.people-n),.45+n*route);
+    porters=low<c.people&&shipped(low+1)>shipped(low)?low+1:low;
+  }
+  const output=(c.people-porters)*rate;
+  const limit=c.people ? .45+porters*route:0;
+  return {porters,output,limit,rate};
+}
+export type Flow={output:number;limit:number;sent:number;via:number;food:number;fed:number;good:string;waiting:boolean};
+function tradeStep(g:Game,dt:number,report?:Record<string,Flow>){
+  if(!g.camps)return;
+  const land=atlas(g);
+  const spare:Record<string,number>={};
+  // Sites are ordered upstream of their dependants. Relays use remaining space only.
+  for(const d of land){
+    const c=g.camps[d.id];
+    if(!c)continue;
+    const {output,limit}=campRates(c,d);
+    const food=c.people*.15;
+    const fed=c.product==='food'||!food?1:Math.min(1,g.stock.food/(food*dt),limit/food);
+    if(c.product!=='food')g.stock.food=Math.max(0,g.stock.food-food*dt*fed);
+    const k=c.product;
+    const made=output*fed;
+    const via=(c.relay||(c.automatic&&g.tech.includes('transport')))&&c.people?Math.min(limit,spare[d.parent]||0):0;
+    let left=(limit+via)*dt;
+    let sent=0;
+    // Sell the current specialty first, then clear stock left by earlier industries.
+    c.stock[k]=(c.stock[k]||0)+made*dt;
+    for(const key of [k,...Object.keys(c.stock).filter(x=>x!==k)]){
+      const count=Math.min(c.stock[key],left,Math.max(0,capacity(g,key)-g.stock[key]));
+      g.stock[key]+=count;
+      if(g.produced)g.produced[key]=(g.produced[key]||0)+count;
+      left-=count;sent+=count;
+      c.stock[key]=Math.min(stores[c.tier],c.stock[key]-count);
+    }
+    const used=Math.max(0,sent/dt-limit);
+    spare[d.id]=Math.max(0,limit-sent/dt);
+    if(used)spare[d.parent]=Math.max(0,spare[d.parent]-used);
+    if(report)report[d.id]={good:k,output:made,food,fed,limit:limit+via,sent:sent/dt,via:used,waiting:Object.values(c.stock).some(n=>n>.00001)};
+  }
+}
+export function tradeReport(g:Game){
+  const result:Record<string,Flow>={};
+  if(g.camps)tradeStep(structuredClone(g),1,result);
+  return result;
+}
+
 // A route can be surveyed once. Natural finds remain available while scouts travel.
 export const routes = [
   {id:'bend',name:'Follow the riverbed',find:'river',seconds:45,food:12,role:'fisher',bonus:.25},
@@ -491,22 +679,29 @@ export const routes = [
   {id:'bank',name:'Sample the riverbank',find:'claydeposit',seconds:75,food:20,role:'claydigger',bonus:.5},
   {id:'reeds',name:'Explore the reed beds',find:'fibreplants',seconds:75,food:20,role:'fibrecollector',bonus:.5},
   {id:'ridge',name:'Cross the high ridge',find:'wildgoats',seconds:120,food:35,role:'hunter',bonus:.25},
+  {id:'forest',name:'Map the pine forest',find:'deer',seconds:110,food:35,role:'woodcutter',bonus:.2},
+  {id:'grove',name:'Map the cedar woods',find:'herbs',seconds:100,food:32,role:'fibrecollector',bonus:.25},
+  {id:'lake',name:'Trace the headwaters',find:'lake',seconds:140,food:48,role:'fisher',bonus:.25},
+  {id:'coast',name:'Explore the estuary',find:'rice',seconds:140,food:48,role:'farmer',bonus:.25},
+  {id:'peaks',name:'Survey the summit',find:'spring',seconds:180,food:65,role:'miner',bonus:.25},
 ];
 export function surveyRoutes(g:Game){
   if(!g.tech.includes('tracking')&&(g.activity?.gatherer||0)<100)return [];
-  return routes.filter(r=>!g.surveyed?.includes(r.id)&&
+  const land=atlas(g);
+  return routes.filter((r,i)=>!g.surveyed?.includes(r.id)&&
+    (i<5||g.surveyed?.includes(land.find(d=>d.id===r.id)!.parent))&&
     (r.id!=='bank'||g.discoveries?.includes('river'))&&
     (r.id!=='ridge'||g.tech.includes('agriculture')));
 }
-export const idlePeople=(g:Game)=>g.population-(g.trip?2:0)-Object.values(g.workers).reduce((a,b)=>a+b,0);
-export function sendScouts(g:Game,id:string):Game{
+export const idlePeople=(g:Game)=>g.population-explorers(g)-regionalPeople(g)-Object.values(g.workers).reduce((a,b)=>a+b,0);
+export function sendScouts(g:Game,id:string,team=2):Game{
   const route=surveyRoutes(g).find(r=>r.id===id);
-  if(!route||g.trip||idlePeople(g)<2||g.stock.food<route.food)return g;
-  return {...g,stock:{...g.stock,food:g.stock.food-route.food},trip:{id,left:route.seconds}};
+  if(!route||g.trip||!Number.isInteger(team)||team<2||team>6||idlePeople(g)<team||g.stock.food<route.food)return g;
+  return {...g,stock:{...g.stock,food:g.stock.food-route.food},trip:{id,left:route.seconds,team}};
 }
 function surveyStep(g:Game,dt:number){
   if(!g.trip)return;
-  g.trip.left-=dt;
+  g.trip.left-=dt*explorers(g)/2;
   if(g.trip.left>1e-8)return;
   const route=routes.find(r=>r.id===g.trip!.id)!;
   g.discoveries??=[];
@@ -518,7 +713,7 @@ function validSurvey(g:Game){
   if(g.surveyed!==undefined&&(!Array.isArray(g.surveyed)||new Set(g.surveyed).size!==g.surveyed.length||
     !g.surveyed.every(id=>routes.some(r=>r.id===id))))return false;
   if(g.trip===undefined)return true;
-  return !!g.trip&&Number.isFinite(g.trip.left)&&g.trip.left>0&&
+  return !!g.trip&&Number.isInteger(explorers(g))&&explorers(g)>=2&&explorers(g)<=6&&Number.isFinite(g.trip.left)&&g.trip.left>0&&
     surveyRoutes(g).some(r=>r.id===g.trip!.id&&g.trip!.left<=r.seconds);
 }
 
@@ -1725,6 +1920,7 @@ function validPolicy(g:Game){
 export const initialState = (): Game => ({
   version: 1,
   discoveries: [],
+  worldSeed:Math.floor(Math.random()*4294967296),
   randomSeed: Date.now() >>> 0,
   exploration: { gatherer: 0, hunter: 0 },
   stock: Object.fromEntries(Object.keys(resources).map((k) => [k, 0])),
@@ -1832,7 +2028,7 @@ export function validSave(value: unknown): value is Game {
     ) &&
     Array.isArray(g.tech) &&
     g.tech.every((t) => technologies.some((x) => x.id === t)) &&
-    new Set(g.tech).size === g.tech.length && validPolicy(g) && validSurvey(g) &&
+    new Set(g.tech).size === g.tech.length && validPolicy(g) && validSurvey(g) && validWorld(g) &&
     (g.milestones===undefined||!!g.milestones&&typeof g.milestones==='object'&&!Array.isArray(g.milestones)&&
       Object.entries(g.milestones).every(([k,v])=>g.tech.includes(k)&&count(v)&&v<=g.time)) &&
     (g.priority===undefined||typeof g.priority==='string'&&g.priority!=='food'&&
@@ -2151,6 +2347,13 @@ export function foodBalance(g: Game, cooking = true) {
   const bonus = 1 + clothingBonus(g);
   const herd = herdActivity(g);
   let rate = -g.population * 0.15 + herd.output - herd.feed;
+  if(g.camps)for(const d of atlas(g)){
+    const c=g.camps[d.id];
+    if(c?.product==='food'){
+      const flow=campRates(c,d);
+      rate+=Math.min(flow.limit,flow.output);
+    }
+  }
   for (const j of jobs)
     if (unlocked(g, j.tech)) {
       const amount =
@@ -2279,7 +2482,12 @@ function step(
       if (g.produced) g.produced[k] = (g.produced[k] || 0) + output;
     }
   }
-  g.stock.food = Math.max(0, g.stock.food - g.population * 0.15 * dt);
+  if(g.camps){
+    tradeStep(g,dt);
+    if(g.priority)reserve?.(g.priority);
+  }
+  const supplied=g.camps?Object.values(g.camps).reduce((n,c)=>n+(c.product==='food'?0:c.people),0):0;
+  g.stock.food = Math.max(0, g.stock.food - (g.population-supplied) * 0.15 * dt);
   regenerate(g,dt,!!foodReady);
   // New finds affect the next tick, not workers later in this tick.
   for (const id of ['gatherer','hunter']) explore(g,id,(g.workers[id]||0)*dt);
@@ -2338,6 +2546,7 @@ function step(
   if(knows(g,'stars'))g.stars??=newColony();
 }
 export function advance(g: Game, seconds: number) {
+  if(g.worldSeed===undefined)g={...g,worldSeed:(g.randomSeed??g.savedAt)>>>0};
   // Old workers return to the free pool. Preserve buildings, village
   // knowledge and the extra space provided by previously woven baskets.
   const obsolete = ['tools','sticks','spears','points','nets','baskets','knowledge'];
@@ -2416,6 +2625,10 @@ export function visibleConcepts(g: Game): Set<string> {
       for (const key of Object.keys(job.output)) visible.add(key);
     }
   }
+  if(g.camps)for(const c of Object.values(g.camps)){
+    visible.add(c.product);
+    for(const key of Object.keys(c.stock))visible.add(key);
+  }
   visible.delete('knowledge');
   visible.delete('thinker');
   visible.delete('elder');
@@ -2462,6 +2675,14 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
         ? 'Population capacity reached—assign shelter builders.'
         : 'Your camp has reached its population capacity.',
     );
+  if(g.camps){
+    const report=tradeReport(g);
+    for(const d of atlas(g)){
+      const f=report[d.id];
+      if(f?.fed<1)add('food',d.name+' needs food or more porters. Check the World tab.');
+      else if(f?.waiting&&f.sent>=f.limit-1e-6)add(f.good,d.name+' is at transport capacity. Check the World tab.');
+    }
+  }
   if (g.paused) return needs;
   const { blocked } = ratePreview(g);
   for (const job of jobs) {
