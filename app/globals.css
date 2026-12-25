@@ -1517,3 +1517,10 @@ footer > span:last-child {
 .needs-items { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .needs-items button { display:flex; align-items:center; gap:8px; text-align:left; padding:8px 12px; border:1px solid #5b715b; border-radius:8px; font-size:13px; }
 .needs-items button:hover { background:#3d5541; }
+
+.public-works { margin: 12px 0; padding: 12px 16px; background:#172326; border:1px solid var(--border); border-radius:10px; font-size:14px; color:#d4e1d5; }
+.public-works summary { cursor:pointer; color:#e1c383; }
+.public-works section,.public-works label { display:block; border-top:1px solid var(--border); padding:12px 0; margin-top:12px; }
+.public-works button,.public-works select { background:#294439; border:1px solid #78947c; border-radius:7px; padding:8px 12px; color:#f7efdc; cursor:pointer; }
+.public-works progress { accent-color:#9dbb91; width:35%; margin-right:8px; }
+.public-works p { margin:8px 0; color:#b7c9bf; }

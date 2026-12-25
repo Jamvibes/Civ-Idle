@@ -26,6 +26,7 @@ import {
   capacity,
   workerCost,
   heatSupply,
+  industryNodes,
   productionDetails,
   environment,
   housing,
@@ -38,6 +39,7 @@ import {
 
 type Concept = { id: string; x: number; y: number };
 const defaultPositions: Concept[] = [
+  ...industryNodes,
   { id: 'hideworker', x: 570, y: 1370 },
   { id: 'preparedhides', x: 790, y: 1370 },
   { id: 'animalkeeper', x: 100, y: 1170 },

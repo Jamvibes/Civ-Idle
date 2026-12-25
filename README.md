@@ -41,3 +41,17 @@ Discoveries emerge from exploration, production and activity milestones, includi
 - Wildlife, plants, fish and timber recover when pressure drops. The panel shows how many workers the habitat can sustain. Excess workers temporarily raise output before resources thin out.
 - Gather grain and locate fresh water. Continued gathering unlocks cultivation at 600 worker-seconds. Fields support a fixed number of efficient farmers. Experience, irrigation and managed herds improve farming.
 - Keep hunting for hides and exploring for clay. Collect 10 stone and 3 hides to learn knife use and hide preparation. Tools need no upkeep.
+
+## First cities · prototype 0.3
+
+This branch continues the original circular map. The campaign currently ends with the city charter. The modern and space eras are future work.
+
+- Follow the clue above the map. Cultivation reveals Public works. Choose a granary early for storage or leave timber and stone available for other uses.
+- Village traditions, axes and experienced stone collectors reveal copper. Charcoal pits compete with cooking and housing for wood. The shaft furnace gives 50% more copper per load.
+- Irrigation and mining experience lead to tin washing. Bronze casting takes copper, tin and charcoal. Scribes need clay, which potters also use.
+- Build a hall of records, produce 60 tablets and reach 25 residents to discover village stewards. Choose a job for future arrivals under Public works or keep staffing manually. No existing workers move.
+- Complete the granary and civic square, discover bronze blades and reach 40 residents for a charter. The village remains playable afterwards.
+
+Projects draw materials gradually while the simulation runs. Switching preserves deliveries. A completed project cannot consume further supplies. New industries use the same production, offline, preview and discovery code as the original jobs.
+
+Run `node --experimental-strip-types scripts/campaign-balance.mjs` with Node 22.13+ to simulate eight starts. The script assigns one person per new profession when available, starts eligible projects in order and reports elapsed seconds at milestones. This measures a scripted path, not typical human playtime.

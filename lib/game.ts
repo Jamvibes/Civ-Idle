@@ -1,4 +1,8 @@
 export type Game = {
+  completed?:string[];
+  work?:string;
+  delivered?:Record<string,Record<string,number>>;
+  preferred?:string;
   abundance?: Record<string,number>;
   legacyStorage?: number;
   upgradedShelters?: number;
@@ -32,7 +36,7 @@ export type Game = {
   savedAt: number;
   paused: boolean;
 };
-export const eras = ['Dawn of civilization'];
+
 export const resources: Record<
   string,
   { name: string; symbol: string; color: string; era: number }
@@ -507,6 +511,7 @@ function explore(g: Game, job: string, amount: number) {
 }
 
 type Tech = {
+  project?:string; minPeople?:number;
   find?:string[];
   activity?: Record<string, number>;
   id: string;
@@ -1122,6 +1127,140 @@ export const technologies: Tech[] = [
     ]
   }
 ];
+// A chapter supplies its own materials, map positions, recipes and unlocks.
+// Registration happens before any saved settlement is loaded.
+type Industry = {
+  material: string; label: string; symbol: string; color: string;
+  role: string; name: string; tech: string; input: Record<string,number>;
+  rate: number; x: number; y: number; vertical?:boolean;
+};
+type Chapter = {
+  name: string; title: string; industries: Industry[];
+  ideas: Omit<Tech,'era'>[];
+};
+const chapters: Chapter[] = [
+  { name:'Dawn of civilization', title:'A small beginning.', industries:[], ideas:[] },
+  { name:'Neolithic', title:'A village takes root.', industries:[], ideas:[] },
+  {
+    name:'Copper Age', title:'Fire changes stone.',
+    industries:[
+      {material:'ore',label:'Copper ore',symbol:'◈',color:'#dd9268',role:'miner',name:'Miner',
+       tech:'prospecting',input:{},rate:.35,x:1190,y:650},
+      {material:'charcoal',label:'Charcoal',symbol:'▰',color:'#a2a0a0',role:'burner',name:'Charcoal burner',
+       tech:'pits',input:{wood:.4},rate:.2,x:1190,y:850},
+      {material:'copper',label:'Copper',symbol:'◉',color:'#edab74',role:'smelter',name:'Smelter',
+       tech:'smelting',input:{ore:.3,charcoal:.15},rate:.1,x:1190,y:1050},
+    ],
+    ideas:[
+      {id:'prospecting',name:'Copper seams',requires:['community','stoneaxes'],activity:{knapper:600},
+       milestones:{stone:400},description:'Stone collectors recognise copper-bearing rock. Assign miners to extract ore.'},
+      {id:'pits',name:'Charcoal pits',requires:['prospecting','fire'],activity:{hearthkeeper:240},
+       milestones:{wood:250},description:'Burn timber in covered pits to make concentrated fuel. Keep enough wood for your hearths.'},
+      {id:'smelting',name:'Copper smelting',requires:['pits'],milestones:{ore:60,charcoal:30},
+       description:'Smelters turn copper ore and charcoal into copper for public works and alloys.'},
+      {id:'chisels',name:'Copper chisels',requires:['smelting'],milestones:{copper:45},
+       description:'Better cutting edges increase stone collection by 40%.'},
+    ],
+  },
+  {
+    name:'Bronze Age', title:'The age of bronze.',
+    industries:[
+      {material:'tin',label:'Tin',symbol:'◇',color:'#abcbd5',role:'tinwasher',name:'Tin washer',
+       tech:'tinwashing',input:{},rate:.08,x:1190,y:1250},
+      {material:'bronze',label:'Bronze',symbol:'⬡',color:'#dbb36a',role:'founder',name:'Bronze caster',
+       tech:'casting',input:{copper:.09,tin:.03,charcoal:.04},rate:.1,x:1190,y:1430},
+      {material:'tablets',label:'Clay tablets',symbol:'▤',color:'#d3b995',role:'scribe',name:'Scribe',
+       tech:'writing',input:{clay:.12},rate:.1,x:1640,y:650,vertical:true},
+    ],
+    ideas:[
+      {id:'tinwashing',name:'Tin-bearing sands',requires:['chisels','irrigation'],activity:{miner:1200},
+       milestones:{copper:100},description:'Tin washers recover heavy minerals from the river. Combine tin with copper to explore alloys.'},
+      {id:'casting',name:'Bronze casting',requires:['tinwashing'],milestones:{tin:25,copper:120},
+       description:'Cast bronze from tin and copper with charcoal. Bronze is needed for civic construction.'},
+      {id:'bronzeBlades',name:'Bronze blades',requires:['casting'],milestones:{bronze:40},
+       description:'Bronze blades improve timber yield by 35% and farm harvests by 30% of base.'},
+      {id:'writing',name:'Writing',requires:['casting','preservation'],milestones:{pottery:120,bronze:20},
+       description:'Scribes use clay tablets to record harvests and labour. Build a hall of records to organise new arrivals.'},
+      {id:'stewards',name:'Village stewards',requires:['writing'],project:'archive',minPeople:25,milestones:{tablets:60},
+       description:'Choose a profession for future arrivals under Public works. Existing workers stay in their jobs.'},
+      {id:'city',name:'City charter',requires:['stewards','bronzeBlades'],project:'square',minPeople:40,milestones:{},
+       description:'Your first city has a civic square, public records and a permanent workforce. Housing rises by 25.'},
+    ],
+  },
+];
+export const eras=chapters.map(c=>c.name);
+export const industryNodes:{id:string;x:number;y:number}[]=[];
+for (const t of technologies) {
+  if (['agriculture','selection','sickles','irrigation','plough','surplus','preservation','grinding','community','animalkeeping','herdmanagement','breeding'].includes(t.id))
+    t.era=1;
+}
+for (const [era,chapter] of chapters.entries()) {
+  for (const idea of chapter.ideas) technologies.push({...idea,era});
+  for (const i of chapter.industries) {
+    resources[i.material]={name:i.label,symbol:i.symbol,color:i.color,era};
+    jobs.push({id:i.role,name:i.name,group:Object.keys(i.input).length?'craft':'gather',
+      tech:i.tech,input:i.input,output:{[i.material]:i.rate},
+      description:chapter.ideas.find(t=>t.id===i.tech)!.description});
+    industryNodes.push({id:i.role,x:i.x,y:i.y},{id:i.material,x:i.x+(i.vertical?0:210),y:i.y+(i.vertical?200:0)});
+  }
+}
+export const chapterTitle=(era:number)=>chapters[era].title;
+type Work={id:string;name:string;requires:string;after?:string;cost:Record<string,number>;effect:string};
+export const works:Work[]=[
+  {id:'granary',name:'Village granary',requires:'agriculture',cost:{wood:120,stone:80},
+   effect:'Adds 800 storage to each stockpile.'},
+  {id:'kiln',name:'Shaft furnace',requires:'smelting',cost:{stone:250,clay:120,copper:30},
+   effect:'Smelters produce 50% more copper from the same inputs.'},
+  {id:'archive',name:'Hall of records',requires:'writing',cost:{wood:200,stone:300,tablets:60},
+   effect:'At 25 residents, unlock a preferred job for new arrivals.'},
+  {id:'square',name:'Civic square',requires:'stewards',after:'granary',cost:{stone:600,wood:350,bronze:120,tablets:100},
+   effect:'At 40 residents, earn your city charter and 25 housing.'},
+];
+export const built=(g:Game,id:string)=>!!g.completed?.includes(id);
+export function availableWorks(g:Game) {
+  return works.filter(w=>g.tech.includes(w.requires)&&(!w.after||built(g,w.after))&&!built(g,w.id));
+}
+export function chooseWork(g:Game,id:string) {
+  if(id && !availableWorks(g).some(w=>w.id===id))return g;
+  return {...g,work:id};
+}
+// Deliver each material independently over at least three minutes.
+// Switching projects preserves all prior deliveries.
+function deliver(g:Game,dt:number) {
+  if(!g.work)return;
+  const work=works.find(w=>w.id===g.work);
+  if(!work)return;
+  g.delivered??={};
+  const paid=g.delivered[work.id]??={};
+  let complete=true;
+  for(const [k,total] of Object.entries(work.cost)){
+    const prior=paid[k]||0;
+    const amount=Math.min(g.stock[k],total-prior,total*dt/180);
+    g.stock[k]-=amount;
+    paid[k]=Math.min(total,prior+amount);
+    if(paid[k]<total-1e-7)complete=false;
+  }
+  if(complete){
+    (g.completed??=[]).push(work.id);
+    g.work='';
+  }
+}
+export function nextGoal(g:Game){
+  const has=(id:string)=>g.tech.includes(id);
+  if(has('city'))return 'Your city charter is complete. You can keep growing the city.';
+  if(has('stewards'))return !built(g,'granary')?'Build the granary to supply your civic square.':'Complete the civic square and reach 40 residents. Expand pottery storage if growth stalls.';
+  if(has('writing'))return 'Assign scribes, complete the hall of records and reach 25 residents.';
+  if(has('casting'))return 'Produce 20 bronze and 120 pottery. Practise farming and preserve grain in jars.';
+  if(has('tinwashing'))return 'Collect 25 tin and smelt 120 copper to learn bronze casting.';
+  if(has('smelting'))return 'Smelt 100 copper and practise mining for 1,200 worker-seconds. Farmers need river clay and seed selection for irrigation.';
+  if(has('pits'))return 'Produce 60 ore and 30 charcoal. Share timber between hearths and charcoal pits.';
+  if(has('prospecting'))return 'Gather 250 wood and run a fully fuelled hearth for 240 worker-seconds.';
+  if(has('community'))return 'Learn stone axes, collect 400 stone and practise stone collection for 600 worker-seconds.';
+  if(has('agriculture'))return 'Produce 35 pottery and 25 clothing to establish village traditions.';
+  if(has('seeds'))return 'Reach 600 gatherer worker-seconds to cultivate the first fields.';
+  return 'Hunt to find fresh water and gather wild grain. Experience belongs to the whole village.';
+}
+
 export const initialState = (): Game => ({
   version: 1,
   discoveries: [],
@@ -1144,6 +1283,14 @@ export function validSave(value: unknown): value is Game {
     typeof n === 'number' && Number.isFinite(n) && n >= 0;
   return (
     g.version === 1 &&
+    (g.completed===undefined || (Array.isArray(g.completed) && new Set(g.completed).size===g.completed.length &&
+      g.completed.every(id=>works.some(w=>w.id===id)))) &&
+    (g.delivered===undefined || (!!g.delivered && typeof g.delivered==='object' && !Array.isArray(g.delivered) &&
+      Object.entries(g.delivered).every(([id,paid])=>{
+        const w=works.find(w=>w.id===id);
+        return w && paid && typeof paid==='object' && !Array.isArray(paid) &&
+          Object.entries(paid).every(([k,v])=>Object.hasOwn(w.cost,k)&&count(v)&&v<=w.cost[k]);
+      }))) &&
     (g.legacyStorage === undefined || (count(g.legacyStorage) && Number.isInteger(g.legacyStorage))) &&
     (g.abundance === undefined || (!!g.abundance && typeof g.abundance === 'object' &&
       !Array.isArray(g.abundance) && Object.entries(g.abundance).every(([id,n]) =>
@@ -1203,7 +1350,7 @@ export function validSave(value: unknown): value is Game {
       (k) =>
         ([
           'preparedhides',
-          'sticks',
+          ...industryNodes.map(n=>n.id),
           'fibres',
           'cord',
           'points',
@@ -1221,6 +1368,9 @@ export function validSave(value: unknown): value is Game {
     Array.isArray(g.tech) &&
     g.tech.every((t) => technologies.some((x) => x.id === t)) &&
     new Set(g.tech).size === g.tech.length &&
+    (g.work===undefined || g.work==='' || availableWorks(g).some(w=>w.id===g.work)) &&
+    (g.preferred===undefined || g.preferred==='' || (g.tech.includes('stewards') &&
+       jobs.some(j=>j.id===g.preferred && unlocked(g,j.tech)))) &&
     !!g.workers &&
     Object.entries(g.workers).every(
       ([id, n]) =>
@@ -1236,13 +1386,13 @@ export const unlocked = (g: Game, t?: string) =>
   g.tech.includes(t) ||
   (t === 'clayworking' && g.tech.includes('pottery'));
 export const housing = (g: Game) =>
-  10 + (found(g,'spring') ? 2 : 0) +
+  10 + (knows(g,'city')?25:0) + (found(g,'spring') ? 2 : 0) +
   (g.shelters || 0) * 2 +
   (g.upgradedShelters || 0) * 2 +
   g.buildings.home * 5 +
   (g.tech.includes('community') ? 5 : 0);
 export const capacity = (g: Game, _k: string) =>
-  500 +
+  500 + (built(g,'granary')?800:0) +
   g.buildings.warehouse * 500 +
   Math.floor(g.stock.pottery || 0) * 2 +
   (g.legacyStorage || 0) +
@@ -1293,6 +1443,7 @@ function discover(g: Game) {
   for (const t of technologies)
     if (
       !g.tech.includes(t.id) &&
+      (!t.project || built(g,t.project)) && g.population >= (t.minPeople||0) &&
       Object.entries(t.activity || {}).every(
         ([job, seconds]) => (g.activity?.[job] || 0) >= seconds,
       ) &&
@@ -1396,6 +1547,10 @@ export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   }
   if (id==='hideworker') add('medicine',.25);
   if (id==='tanner') add('linen',.35);
+  if (id==='knapper') add('chisels',.4);
+  if (id==='woodcutter') add('bronzeBlades',.35);
+  if (id==='farmer') add('bronzeBlades',.3);
+  if (id==='smelter' && built(g,'kiln')) entries.push(['Shaft furnace',.5]);
   return entries;
 }
 const bonusSum = (entries:[string,number][]) =>
@@ -1654,6 +1809,7 @@ function step(
         Math.max(0, g.herd.goats - previousGoats);
     }
   }
+  deliver(g,dt);
   g.time += dt;
   discover(g);
 }
@@ -1684,6 +1840,9 @@ export function advance(g: Game, seconds: number) {
       while (n.population < housing(n) && n.stock.food >= workerCost(n)) {
         n.stock.food -= workerCost(n);
         n.population++;
+        if(n.preferred && knows(n,'stewards')){
+          n.workers[n.preferred]=(n.workers[n.preferred]||0)+1;
+        }
       }
     remaining -= dt;
   }

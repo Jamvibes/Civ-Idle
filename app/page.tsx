@@ -37,7 +37,7 @@ import DiscoveryCelebrations from '@/components/discovery-celebrations';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  initialState,
+  initialState, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
   jobs,
@@ -415,14 +415,14 @@ export default function Home() {
         </AlertDialogContent>
       </AlertDialog>
       <div className="era-strip">
-        {eras.map((e, i) => (
+        {eras.slice(0,era+1).map((e, i) => (
           <div
             key={e}
             className={i === era ? 'era current' : i < era ? 'era past' : 'era'}
           >
             <span>{String(i + 1).padStart(2, '0')}</span>
             {e}
-            {i < eras.length - 1 && <ArrowRight size={13} />}
+            {i < era && <ArrowRight size={13} />}
           </div>
         ))}
       </div>
@@ -471,11 +471,9 @@ export default function Home() {
                 {eras[era]} · CHAPTER {String(era + 1).padStart(2, '0')}
               </div>
               <h1>
-                {game.tech.includes('community')
-                  ? 'A village takes root.'
-                  : 'A small beginning.'}
+                {game.tech.includes('city') ? 'Your first city.' : chapterTitle(era)}
               </h1>
-              <p>{'A handful of people. A world of possibilities.'}</p>
+              <p>{nextGoal(game)}</p>
             </div>
             <span className="era-seal">
               <Landmark size={31} />
@@ -517,12 +515,42 @@ export default function Home() {
               ? 'Time is paused. Assign people to Hunter or Gatherer, then press the play button above to begin.'
               : notice}
           </div>
+          {game.tech.includes('agriculture') && (
+            <details className="public-works">
+              <summary>Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'} · {availableWorks(game).length} available</summary>
+              {game.tech.includes('stewards') && (
+                <label>New arrivals{' '}
+                  <select value={game.preferred||''} onChange={e=>{
+                    const preferred=e.currentTarget.value;
+                    act(g=>({...g,preferred}));
+                  }}>
+                    <option value="">Leave unassigned</option>
+                    {jobs.filter(j=>visibleConcepts(game).has(j.id)).map(j=><option key={j.id} value={j.id}>{j.name}</option>)}
+                  </select>
+                </label>
+              )}
+              <p>One project at a time. Materials flow in over at least three minutes. Switching projects keeps deliveries.</p>
+              {availableWorks(game).map(w=>(
+                <section key={w.id}>
+                  <button onClick={()=>act(g=>chooseWork(g,g.work===w.id?'':w.id))}>
+                    {game.work===w.id?'Pause':game.delivered?.[w.id]?'Resume':'Start'} · {w.name}
+                  </button>
+                  <p>{w.effect}</p>
+                  {Object.entries(w.cost).map(([k,amount])=>{
+                    const paid=game.delivered?.[w.id]?.[k]||0;
+                    return <div key={k}><progress value={paid} max={amount} aria-label={resources[k].name}/> {resources[k].name} {fmt(paid)} / {amount}</div>
+                  })}
+                </section>
+              ))}
+              {works.filter(w=>game.completed?.includes(w.id)).map(w=><p key={w.id}>✓ {w.name} · {w.effect}</p>)}
+            </details>
+          )}
           {help && (
             <div className="help">
               <strong>Build a civilization, one connection at a time.</strong>
               <p>
                 Assign gatherers and hunters for food. Each food threshold
-                automatically adds an unassigned settler and keeps any excess
+                adds a settler, unassigned unless you have chosen a profession and keeps any excess
                 food. Every person eats 0.15 food/s. Add woodcutters, stone
                 collectors and hide workers to develop your village. Discoveries
                 emerge automatically from lifetime production, without spending
@@ -664,7 +692,7 @@ export default function Home() {
       </main>
       <footer>
         CIV IDLE <span>The first chapter of civilization.</span>
-        <span>Prototype 0.2 · Local autosave · 8h offline progress</span>
+        <span>Prototype 0.3 · Local autosave · 8h offline progress</span>
       </footer>
     </div>
   );

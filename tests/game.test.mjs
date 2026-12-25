@@ -91,7 +91,7 @@ test('older saves keep discoveries and seed progress from existing stock', () =>
   assert.equal(n.produced.wood, 30);
   assert.ok(n.tech.includes('fire'));
 });
-test('pottery and storage expand capacity; all technologies remain in first era', () => {
+test('pottery and storage expand capacity; every technology has a chapter', () => {
   let g = initialState();
   g.stock.wood = 200;
   g.stock.stone = 100;
@@ -99,7 +99,7 @@ test('pottery and storage expand capacity; all technologies remain in first era'
   assert.equal(capacity(g, 'food'), 1000);
   g.stock.pottery = 20;
   assert.equal(capacity(g, 'food'), 1040);
-  assert.ok(technologies.every((t) => t.era === 0));
+  assert.ok(technologies.every((t) => eras[t.era]));
 });
 test('malformed saves rejected', () => {
   assert.ok(validSave(initialState()));
@@ -649,7 +649,7 @@ test('successful care and actual herd growth unlock animal improvements', async 
 });
 
 
-import {environment,productionDetails,visibleConcepts,resources,compendium} from '../lib/game.ts'
+import {eras,chooseWork,availableWorks,industryNodes,environment,productionDetails,visibleConcepts,resources,compendium} from '../lib/game.ts'
 const stable=()=>({...initialState(),randomSeed:1,settings:{showHuntingGuide:false,autoGrowth:false}})
 test('legacy tool workers become free even on pause and old storage survives exactly once',()=>{
  const g=pausedInitialState()
@@ -719,9 +719,10 @@ test('axes require practice and materials without using up a supply',()=>{
 })
 test('all discoveries reachable with manual staffing from five people',()=>{
  let g=initialState();g.randomSeed=123456789;g.workers={hunter:2,gatherer:3}
- for(let i=0;i<360;i++){
+ for(let i=0;i<810;i++){
+  if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
   g=advance(g,10)
-  for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper']){
+  for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe']){
    if(visibleConcepts(g).has(id)&&!g.workers[id])g=assign(g,id,1)
   }
  }
@@ -745,4 +746,75 @@ test('overworked grounds give diminishing returns and partial rest restores yiel
  const m=advance(n,100)
  assert.ok(low<.7&&environment(m,'hunter').factor>low)
  assert.deepEqual(advance({...n,paused:true},900).abundance,n.abundance)
+})
+
+test('legacy saves load with empty industrial stock and no early automation',()=>{
+ const g=stable()
+ for(const {id} of industryNodes){delete g.stock[id];delete g.produced[id]}
+ assert.ok(validSave(g))
+ const n=advance(g,1)
+ for(const {id} of industryNodes){
+  assert.ok(!visibleConcepts(n).has(id))
+  if(resources[id])assert.equal(n.stock[id],0)
+ }
+ assert.equal(chooseWork(n,'archive'),n)
+ assert.equal(validSave({...g,preferred:'hunter'}),false)
+ assert.equal(validSave({...g,work:'square'}),false)
+ assert.equal(validSave({...g,delivered:{granary:{wood:125}}}),false)
+})
+test('projects bank partial deliveries, resume after a save, and cannot be repeated',()=>{
+ let g=stable()
+ g.tech=['agriculture','smelting']
+ Object.assign(g.stock,{wood:120,stone:400,copper:30,clay:120})
+ g=advance(chooseWork(g,'granary'),90)
+ assert.ok(Math.abs(g.stock.wood-60)<1e-6)
+ g=advance(chooseWork(g,'kiln'),90)
+ assert.ok(Math.abs(g.stock.wood-60)<1e-6)
+ g=JSON.parse(JSON.stringify(g))
+ assert.ok(validSave(g))
+ g=advance(chooseWork(g,'granary'),91)
+ assert.equal(capacity(g,'food'),1300)
+ assert.equal(chooseWork(g,'granary'),g)
+ assert.ok(g.stock.wood<1e-6)
+ g=advance(chooseWork(g,'kiln'),91)
+ assert.deepEqual(g.completed,['granary','kiln'])
+ assert.ok(validSave(g))
+})
+test('production shares fuel and the furnace changes yield without extra consumption',()=>{
+ const g=stable()
+ g.tech=['smelting','casting']
+ g.workers={hunter:2,smelter:1,founder:1}
+ Object.assign(g.stock,{ore:1,charcoal:.17,tin:.2})
+ const n=advance(g,1),hot=advance({...g,completed:['kiln']},1)
+ assert.ok(Math.abs(hot.produced.copper-.15)<1e-8)
+ assert.ok(Math.abs(n.produced.copper-.1)<1e-8)
+ assert.ok(Math.abs(n.produced.bronze-.05)<1e-8)
+ assert.equal(n.stock.ore,hot.stock.ore)
+ assert.equal(n.stock.charcoal,hot.stock.charcoal)
+})
+test('record keeping requires 25 people, tablets and a hall, then staffing is opt in',()=>{
+ const g=initialState()
+ g.tech=['writing'];g.produced.tablets=60;g.population=24;g.shelters=12
+ g.completed=['archive'];g.workers={hunter:1}
+ assert.ok(!advance(g,1).tech.includes('stewards'))
+ g.population=25
+ assert.ok(!advance({...g,completed:[]},1).tech.includes('stewards'))
+ const n=advance(g,1)
+ assert.ok(n.tech.includes('stewards'))
+ n.stock.food=320
+ assert.deepEqual(advance(n,1).workers,g.workers)
+ n.preferred='gatherer'
+ const later=advance(n,1)
+ assert.equal(later.workers.gatherer,1)
+ assert.equal(later.workers.hunter,1)
+ assert.ok(validSave(later))
+})
+test('public works run offline exactly as live and pause with the village',()=>{
+ const g=stable();g.tech=['agriculture'];g.work='granary'
+ g.stock.stone=80;g.stock.wood=120
+ const p={...g,paused:true}
+ assert.deepEqual(advance(p,999),p)
+ let live=g
+ for(let i=0;i<200;i++)live=advance(live,1)
+ assert.deepEqual(advance(g,200),live)
 })
