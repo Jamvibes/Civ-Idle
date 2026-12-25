@@ -26,12 +26,8 @@ import {
   capacity,
   workerCost,
   heatSupply,
-  stickBonus,
-  equipmentUse,
-  stoneEfficiency,
-  toolReserve,
-  ratePreview,
-  woodGathering,
+  productionDetails,
+  environment,
   housing,
   jobInputs,
   upgradingShelter,
@@ -52,18 +48,8 @@ const defaultPositions: Concept[] = [
   { id: 'fibres', x: 1450, y: 130 },
   { id: 'cordmaker', x: 1650, y: 300 },
   { id: 'cord', x: 1450, y: 470 },
-  { id: 'pointmaker', x: 1200, y: 700 },
-  { id: 'points', x: 1430, y: 700 },
-  { id: 'gearmaker', x: 1650, y: 870 },
-  { id: 'spears', x: 1430, y: 1070 },
-  { id: 'basketmaker', x: 1220, y: 1270 },
-  { id: 'baskets', x: 1000, y: 1270 },
-  { id: 'netmaker', x: 1650, y: 1270 },
-  { id: 'nets', x: 1440, y: 1410 },
   { id: 'shelterbuilder', x: 550, y: 930 },
   { id: 'shelters', x: 950, y: 980 },
-  { id: 'woodworker', x: 350, y: 970 },
-  { id: 'sticks', x: 100, y: 950 },
   { id: 'fisher', x: 1010, y: 490 },
   { id: 'hearthkeeper', x: 550, y: 340 },
   { id: 'heat', x: 780, y: 340 },
@@ -76,15 +62,10 @@ const defaultPositions: Concept[] = [
   { id: 'clothing', x: 965, y: 150 },
   { id: 'farmer', x: 90, y: 490 },
   { id: 'population', x: 385, y: 315 },
-  { id: 'elder', x: 595, y: 300 },
-  { id: 'knowledge', x: 820, y: 330 },
-  { id: 'thinker', x: 1010, y: 380 },
   { id: 'woodcutter', x: 115, y: 700 },
   { id: 'wood', x: 340, y: 580 },
   { id: 'knapper', x: 355, y: 815 },
   { id: 'stone', x: 560, y: 760 },
-  { id: 'toolmaker', x: 580, y: 530 },
-  { id: 'tools', x: 790, y: 550 },
   { id: 'claydigger', x: 980, y: 830 },
   { id: 'clay', x: 990, y: 625 },
   { id: 'potter', x: 790, y: 775 },
@@ -168,18 +149,9 @@ export default function ConceptMap({
   const job = jobs.find((j) => j.id === selected);
   const resource = selected ? resources[selected] : undefined;
   const heat = heatSupply(game);
-  const wood = woodGathering(game);
-  const equipment = equipmentUse(game);
-  const stoneConsumption = ratePreview(game).toolConsumption;
-  const consumption = (job: string, resource: string) =>
-    game.paused
-      ? 0
-      : resource === 'tools'
-        ? stoneConsumption[job] || 0
-        : (equipment.byJob[job]?.[resource] || 0) /
-          (resource === 'sticks' ? 20 : 1000);
-  const perSecond = (value: number) =>
-    value.toLocaleString('en', { maximumFractionDigits: 4 });
+  const habitat = job && environment(game,job.id);
+  const details = job ? productionDetails(game,job.id) : [];
+  const precise = (v:number) => v.toLocaleString('en',{maximumFractionDigits:3});
   const animals = herdActivity(game);
   const concepts: Record<
     string,
@@ -269,7 +241,7 @@ export default function ConceptMap({
     edges.push({
       from: 'gatherer',
       to: 'wood',
-      label: 'Chance find: 1 wood · 6% per effective worker-second',
+      label: 'Chance find: 1 wood · 6% per worker-second',
       kind: 'output',
     });
   edges.push({
@@ -313,42 +285,6 @@ export default function ConceptMap({
           kind: 'output',
         },
       );
-    for (const key of j.id === 'hunter'
-      ? ['spears']
-      : j.id === 'fisher'
-        ? ['spears', 'nets']
-        : ['gatherer', 'woodcutter'].includes(j.id)
-          ? ['baskets']
-          : [])
-      if (visible.has(key))
-        edges.push({
-          from: key,
-          to: j.id,
-          label:
-            key === 'nets'
-              ? `${perSecond(consumption(j.id, key))} nets/s consumed · +75% food per equipped worker`
-              : j.id === 'woodcutter'
-                ? `+${number(wood.basketBonus * 100)}% wood gathering efficiency`
-                : `Equipment · current total +${number(stickBonus(game, j.id) * 100)}% food`,
-          kind: key === 'nets' ? 'input' : 'effect',
-        });
-    // Shelter capacity remains visible even when no builders are assigned.
-    if (visible.has('sticks') && ['hunter', 'fisher'].includes(j.id))
-      edges.push({
-        from: 'sticks',
-        to: j.id,
-        label: `${perSecond(consumption(j.id, 'sticks'))} wooden tools/s consumed · +${game.tech.includes('spearmaking') ? 50 : 25}% food per equipped worker`,
-        kind: 'input',
-      });
-    edges.push({
-      from: 'tools',
-      to: j.id,
-      label:
-        j.id === 'woodcutter' && game.tech.includes('stoneaxes')
-          ? `${perSecond(consumption(j.id, 'tools'))} stone tools/s consumed · +100% wood per equipped worker`
-          : `${perSecond(consumption(j.id, 'tools'))} stone tools/s consumed · +${number(stoneEfficiency(game) * 100)}% productivity`,
-      kind: 'input',
-    });
     if (visible.has('clothing'))
       edges.push({
         from: 'clothing',
@@ -622,7 +558,8 @@ export default function ConceptMap({
                 .map((n) => {
                   const j = jobs.find((j) => j.id === n.id),
                     r = resources[n.id],
-                    locked = isLocked(n.id);
+                    locked = isLocked(n.id),
+                    local = environment(game,n.id);
                   return (
                     <button
                       key={n.id}
@@ -843,22 +780,7 @@ export default function ConceptMap({
                           ? ' Breeding experience increases herd growth by 25%.'
                           : '')
                       : undefined) ||
-                    (job?.id === 'woodcutter'
-                      ? `${job.description} ${number(wood.equipped)} of ${wood.workers} workers have stone axes. Basket efficiency bonus: +${number(wood.basketBonus * 100)}%. Each used stone tool lasts about 20 working seconds.`
-                      : undefined) ||
-                    (job && ['woodworker', 'toolmaker'].includes(job.id)
-                      ? job.description +
-                        ' Production pauses at a reserve of ' +
-                        toolReserve(
-                          game,
-                          job.id === 'woodworker' ? 'sticks' : 'tools',
-                        ) +
-                        ' tools and resumes as they are used.'
-                      : undefined) ||
                     job?.description ||
-                    (selected === 'sticks'
-                      ? `${number(game.stock.sticks || 0)} wooden tools available. Each equipped hunter or fisher gains ${game.tech.includes('spearmaking') ? 50 : 25}% food yield. Spear-making improves these tools without a separate stockpile. Each wooden tool lasts about 20 working seconds and is automatically replaced from stock.`
-                      : undefined) ||
                     concepts[selected]?.description ||
                     (resource
                       ? `${number(game.stock[selected])} stored / ${number(capacity(game, selected))} capacity.`
@@ -929,6 +851,27 @@ export default function ConceptMap({
                       )}
                     </div>
                   ))}
+                {job && (habitat || details.length>0) && (
+                  <section className="connection-group">
+                    <h4 className="in-color">PRACTICE · {number(game.activity?.[job.id] || 0)} worker-seconds</h4>
+                    {habitat && <>
+                      <strong>{habitat.name} · {number(habitat.factor*100)}%</strong>
+                      <progress style={{width:'100%',accentColor:'#98bf91'}} aria-label={habitat.name} max={1} value={habitat.factor}/>
+                      <p>{habitat.recovery
+                        ? 'Sustains '+habitat.limit+' workers. Fewer workers speed recovery.'
+                        : habitat.limit+' plots. Extra farmers work at 35%.'}</p>
+                    </>}
+                    {details.map(d=><div key={d.key}>
+                      <h4 className="out-color">{resources[d.key]?.name || d.key} · {precise(d.total)}/s {game.paused?'when resumed':'gross'}</h4>
+                      <div>Base per worker · {precise(d.base)}/s</div>
+                      {d.bonuses.map(b=><div key={b.name}>{b.name} +{number(b.value*100)}%</div>)}
+                      {d.clothing>0 && <div>Clothing ×{precise(1+d.clothing)}</div>}
+                      {d.cooking>0 && <div>Cooking ×{precise(1+d.cooking)}</div>}
+                      {habitat && habitat.factor<1 && <div>{habitat.name} ×{precise(habitat.factor)}</div>}
+                      <p>Per worker with supplies · {precise(d.perWorker)}/s</p>
+                    </div>)}
+                  </section>
+                )}
                 {selected === 'pottery' && (
                   <p>Each stored vessel adds 2 capacity to every resource.</p>
                 )}

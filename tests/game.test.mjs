@@ -15,11 +15,11 @@ import {
 const initialState = () => ({ ...pausedInitialState(), paused: false });
 test('assignments preserve population and prevent locked or negative jobs', () => {
   let g = initialState();
-  g = assign(g, 'thinker', 5);
+  g = assign(g, 'gatherer', 5);
   assert.equal(assign(g, 'hunter', 1), g);
   assert.equal(assign(g, 'farmer', 1), g);
   assert.equal(assign(g, 'hunter', -1), g);
-  g = assign(g, 'thinker', -2);
+  g = assign(g, 'gatherer', -2);
   g = assign(g, 'woodcutter', 2);
   assert.equal(
     Object.values(g.workers).reduce((a, b) => a + b),
@@ -40,14 +40,14 @@ test('recruitment spends food once and respects housing', () => {
 test('processing stops without inputs, never produces negative stocks', () => {
   let g = initialState();
   g.settings = { showHuntingGuide: true, autoGrowth: false };
-  g.workers = { hunter: 1, toolmaker: 4 };
-  g.stock.food = 100;
+  g.workers = { hunter: 1, cordmaker: 4 };
+  g.tech=['cordage'];g.stock.food = 100;
   g = advance(g, 30);
-  assert.equal(g.stock.tools, 0);
-  g.stock.wood = 1;
+  assert.equal(g.stock.cord, 0);
+  g.stock.fibres = 1;
   g.stock.stone = 1;
   g = advance(g, 30);
-  assert.ok(g.stock.tools > 0);
+  assert.ok(g.stock.cord > 0);
   for (const v of Object.values(g.stock))
     assert.ok(v >= 0 && Number.isFinite(v));
 });
@@ -57,7 +57,6 @@ test('offline simulation equals live steps and caps at eight hours', () => {
     hunter: 1,
     woodcutter: 1,
     knapper: 1,
-    toolmaker: 1,
     gatherer: 1,
   };
   let live = g;
@@ -86,10 +85,10 @@ test('older saves keep discoveries and seed progress from existing stock', () =>
   const g = initialState();
   delete g.produced;
   g.tech = ['fire'];
-  g.stock.tools = 30;
+  g.stock.wood = 30;
   assert.ok(validSave(g));
   const n = advance(g, 1);
-  assert.equal(n.produced.tools, 30);
+  assert.equal(n.produced.wood, 30);
   assert.ok(n.tech.includes('fire'));
 });
 test('pottery and storage expand capacity; all technologies remain in first era', () => {
@@ -109,46 +108,6 @@ test('malformed saves rejected', () => {
   g.workers.gatherer = NaN;
   assert.equal(validSave(g), false);
 });
-test('all first-era discoveries reachable through actual production', () => {
-  let g = initialState();
-  g.randomSeed = 123456789;
-  g.population = 10;
-  g.workers = {
-    gatherer: 1,
-    woodcutter: 2,
-    knapper: 2,
-    toolmaker: 1,
-    hunter: 3,
-  };
-  g = advance(g, 300);
-  assert.ok(g.tech.includes('fire'));
-  g = advance(g, 300);
-  assert.ok(g.tech.includes('stonepoints'));
-  g.workers = {
-    farmer: 1,
-    hideworker: 1,
-    woodcutter: 1,
-    knapper: 1,
-    toolmaker: 1,
-    hearthkeeper: 1,
-    hunter: 1,
-    claydigger: 1,
-    potter: 1,
-    tanner: 1,
-  };
-  g = advance(g, 600);
-  g.workers = { hunter: 2, fibrecollector: 2, pointmaker: 1, cordmaker: 0 };
-  g = advance(g, 100);
-  g.workers.cordmaker = 2;
-  g = advance(g, 300);
-  g.workers = { hunter: 2, fisher: 1, shelterbuilder: 1, woodcutter: 1 };
-  g = advance(g, 300);
-  g.workers = { farmer: 2, woodcutter: 1, enclosurebuilder: 1, animalkeeper: 1 };
-  g = advance(g, 2000);
-  assert.equal(g.tech.length, technologies.length);
-  assert.ok(validSave(g));
-});
-
 test('undiscovered concepts stay hidden until their discovery unlocks', async () => {
   const { visibleConcepts } = await import('../lib/game.ts');
   const g = initialState();
@@ -191,7 +150,7 @@ test('restart resets the entire village and preserves only preferences', async (
   assert.deepEqual(fresh.buildings, { home: 0, warehouse: 0 });
   assert.equal(fresh.time, 0);
   assert.equal(fresh.paused, true);
-  assert.equal(fresh.produced.tools, 0);
+  assert.equal(fresh.produced.tools, undefined);
   assert.deepEqual(fresh.workers, {});
   assert.equal(fresh.settings.showHuntingGuide, false);
   assert.ok(validSave(fresh));
@@ -248,7 +207,7 @@ test('opening has exactly four nodes and hides require actual hunting output', a
   const gathered = advance(assign(g, 'gatherer', 1), 1);
   assert.equal(visibleConcepts(gathered).has('hides'), false);
 });
-test('visible opening jobs reveal materials and toolmaking without a progression deadlock', async () => {
+test('visible opening jobs reveal materials without toolmaking without a progression deadlock', async () => {
   const { visibleConcepts } = await import('../lib/game.ts');
   let start = initialState();
   start.randomSeed = 123456789;
@@ -258,7 +217,7 @@ test('visible opening jobs reveal materials and toolmaking without a progression
   g = assign(g, 'woodcutter', 1);
   g = assign(g, 'knapper', 1);
   g = advance(g, 10);
-  assert.ok(visibleConcepts(g).has('toolmaker'));
+  assert.ok(!visibleConcepts(g).has('toolmaker'));
 });
 
 test('farming needs a wild grain and fresh water, with no fire or knowledge requirement', async () => {
@@ -272,6 +231,7 @@ test('farming needs a wild grain and fresh water, with no fire or knowledge requ
   const g = initialState();
   g.discoveries = ['rice', 'spring'];
   assert.ok(farmingReady(g));
+  g.activity={gatherer:600};
   assert.ok(advance(g, 1).tech.includes('agriculture'));
 });
 test('exploration finds are job-specific, persistent, unique and reproducible offline', async () => {
@@ -303,7 +263,7 @@ test('knowledge and its specialists never appear on the map', async () => {
   g.stock.knowledge = 100;
   g.workers.thinker = 1;
   const migrated = advance(g, 1);
-  assert.equal(migrated.workers.thinker, 0);
+  assert.equal(migrated.workers.thinker, undefined);
   for (const id of ['knowledge', 'thinker', 'elder'])
     assert.equal(visibleConcepts(migrated).has(id), false);
 });
@@ -358,21 +318,21 @@ test('automatic growth respects threshold, pause setting and population capacity
   assert.equal(advance(g, 1).stock.food, 98.5);
 });
 
-test('every wild grain and freshwater source unlocks the same automatic food farming', async () => {
+test('every grain and water combination unlocks cultivation after practice', async () => {
   const { visibleConcepts, ratePreview } = await import('../lib/game.ts');
   for (const grain of ['rice', 'wheat', 'barley']) {
-    for (const water of ['spring', 'river']) {
+    for (const water of ['spring','river','lake','stream']) {
       let g = initialState();
       assert.equal(visibleConcepts(g).has('farmer'), false);
-      g.discoveries = [grain, water];
+      g.discoveries = [grain, water];g.activity={gatherer:600};
       g.settings = { showHuntingGuide: true, autoGrowth: false };
       g = advance(g, 1);
       assert.equal(visibleConcepts(g).has('farmer'), true);
       g = assign(g, 'farmer', 1);
       assert.equal(g.workers.farmer, 1);
-      assert.equal(ratePreview(g).rates.food, 2.25);
+      const net=grain==='wheat'?.13:.05;assert.ok(Math.abs(ratePreview(g).rates.food-net)<1e-6);
       const offline = advance(g, 60);
-      assert.equal(offline.stock.food, 135);
+      assert.ok(Math.abs(offline.stock.food-60*net)<1e-6);
       assert.deepEqual(offline.discoveries, [grain, water]);
       let live = g;
       for (let second = 0; second < 60; second++) live = advance(live, 1);
@@ -423,45 +383,6 @@ test('hearths consume wood for live heat and cooking scales with fuel', async ()
 });
 
 
-test('water alone reveals fishing and equipment wears only through use', async () => {
-  const { visibleConcepts } = await import('../lib/game.ts');
-  for (const source of ['spring', 'river']) {
-    let g = initialState();
-    assert.equal(visibleConcepts(g).has('fisher'), false);
-    g.discoveries = [source];
-    g = advance(g, 1);
-    assert.ok(g.tech.includes('fishing'));
-    assert.ok(!g.tech.includes('agriculture'));
-    g = assign(g, 'fisher', 1);
-    const bare = advance(g, 1);
-    assert.equal(bare.stock.food, 0.75);
-    g.stock.sticks = 50;
-    const equipped = advance(g, 1);
-    assert.equal(equipped.stock.food, 1.125);
-    assert.equal(equipped.stock.sticks, 49.95);
-  }
-});
-
-test('woodworking unlocks from wood, needs fuel materials and supports legacy saves', () => {
-  let g = initialState();
-  delete g.stock.sticks;
-  assert.ok(validSave(g));
-  g = advance(g, 1);
-  assert.equal(g.stock.sticks, 0);
-  g.produced.wood = 5;
-  g = advance(g, 1);
-  assert.ok(g.tech.includes('woodworking'));
-  g = assign(assign(g, 'hunter', 1), 'woodworker', 1);
-  assert.equal(advance(g, 1).stock.sticks, 0);
-  g.stock.wood = 1;
-  const next = advance(g, 1);
-  assert.equal(next.stock.sticks, 0.4);
-  assert.equal(next.stock.wood, 0.6);
-  let live = g;
-  for (let i = 0; i < 30; i++) live = advance(live, 1);
-  assert.deepEqual(advance(g, 30), live);
-});
-
 test('shelters unlock early and builders automatically add permanent capacity', async () => {
   const { housing, visibleConcepts, restartGame } = await import('../lib/game.ts');
   let g = initialState();
@@ -493,51 +414,6 @@ test('shelters unlock early and builders automatically add permanent capacity', 
   assert.equal(housing(stopped), 12);
   assert.equal(housing(restartGame(stopped)), 10);
 });
-
-
-test('equipment allocates without double counting, favours upgrades, and wears only active gear', async () => {
-  const { equipmentUse } = await import('../lib/game.ts');
-  const g = initialState();
-  g.tech = ['fishing'];
-  g.workers = { hunter: 2, fisher: 2 };
-  g.stock.sticks = 10; g.stock.spears = 2; g.stock.nets = 1;
-  const use = equipmentUse(g);
-  assert.deepEqual(use.used, { sticks: 3, spears: 0, nets: 1 });
-  assert.equal(use.bonuses.hunter, 0.25);
-  assert.equal(use.bonuses.fisher, 0.5);
-  const next = advance(g, 1);
-  assert.equal(next.stock.sticks, 11.85);
-  assert.equal(next.stock.spears, 0);
-  assert.equal(next.stock.nets, 0.999);
-  g.workers = {};
-  assert.equal(advance(g, 10).stock.sticks, 12);
-});
-
-test('new production chains, basket storage and legacy resource migration', async () => {
-  const { stickBonus } = await import('../lib/game.ts');
-  let g = initialState();
-  g.discoveries = ['fibreplants'];
-  g = advance(g, 1);
-  assert.ok(g.tech.includes('fibres'));
-  g.workers = { hunter: 2, fibrecollector: 1 };
-  g = advance(g, 10);
-  assert.ok(g.tech.includes('cordage'));
-  g.workers.cordmaker = 1;
-  g = advance(g, 100);
-  assert.ok(g.stock.cord > 0);
-  assert.ok(g.tech.includes('basketry'));
-  g.workers.basketmaker = 1;
-  const built = advance(g, 30);
-  assert.ok(built.stock.baskets > 0);
-  assert.ok(capacity(built, 'food') > 500);
-  assert.ok(stickBonus(built, 'gatherer') > 0);
-  for (const k of ['fibres','cord','points','spears','baskets','nets']) delete g.stock[k];
-  assert.ok(validSave(g));
-  g.paused = true;
-  const restored = advance(g, 1);
-  assert.equal(restored.stock.cord, 0);
-});
-
 
 
 test('clay is found only after a river and pottery needs clay plus fire', async () => {
@@ -645,7 +521,7 @@ test('new and restarted games pause until the player assigns workers and resumes
 });
 
 
-test('settlement needs respects discoveries, pause, capacity and equipment', async () => {
+test('settlement needs respects capacity and no longer requests equipment', async () => {
   const { settlementNeeds } = await import('../lib/game.ts');
   let g = pausedInitialState();
   const opening = settlementNeeds(g);
@@ -657,7 +533,7 @@ test('settlement needs respects discoveries, pause, capacity and equipment', asy
   g.workers = { hunter: 2, shelterbuilder: 1 };
   const needs = settlementNeeds(g);
   assert.ok(needs.some(n => n.node === 'shelterbuilder'));
-  assert.ok(needs.some(n => n.node === 'sticks'));
+  assert.ok(!needs.some(n => n.node === 'sticks'));
   g.stock.sticks = 2;
   assert.ok(!settlementNeeds(g).some(n => n.node === 'sticks'));
   g.settings = { showHuntingGuide: true, showSettlementNeeds: false };
@@ -671,10 +547,10 @@ test('raw hides require preparation before construction and older saves remain r
   delete g.stock.preparedhides;
   assert.ok(validSave(g));
   g.produced.hides = 3;
-  g.produced.tools = 1;
+  g.produced.stone = 10;
   g.workers.hunter = 1;
   g = advance(g, 1);
-  assert.ok(g.tech.includes('hidepreparation'));
+  g=advance(g,1);assert.ok(g.tech.includes('hidepreparation'));
   g.tech.push('sheltermaking');
   g.stock.wood = 10;
   g.workers = { hunter: 1, shelterbuilder: 1 };
@@ -729,49 +605,6 @@ test('craft practice excludes blocked work and old discoveries stay unlocked', (
 });
 
 
-test('hide preparation needs both lifetime hides and a produced basic tool', async () => {
-  const { visibleConcepts } = await import('../lib/game.ts');
-  for (const [hides, tools] of [[0, 0], [3, 0], [2.99, 1], [3, 0.99]]) {
-    const g = initialState();
-    g.produced.hides = hides; g.produced.tools = tools;
-    const next = advance(g, 1);
-    assert.ok(!next.tech.includes('hidepreparation'));
-    assert.ok(!visibleConcepts(next).has('hideworker'));
-  }
-  const g = initialState();
-  g.produced.hides = 3; g.produced.tools = 1;
-  const next = advance(g, 1);
-  assert.ok(next.tech.includes('hidepreparation'));
-  assert.ok(visibleConcepts(next).has('hideworker'));
-  assert.equal(next.stock.hides, 0);
-  assert.equal(next.stock.tools, 0);
-  g.tech = ['hidepreparation']; g.produced = {};
-  assert.ok(advance(g, 1).tech.includes('hidepreparation'));
-});
-
-
-test('spear discovery improves the same wooden tools and hides obsolete nodes', async () => {
-  const { equipmentUse, visibleConcepts } = await import('../lib/game.ts');
-  const g = initialState();
-  g.workers = { hunter: 1 };
-  g.stock.sticks = 1;
-  assert.equal(equipmentUse(g).bonuses.hunter, 0.25);
-  g.tech = ['woodworking','spearmaking'];
-  assert.equal(equipmentUse(g).bonuses.hunter, 0.5);
-  assert.ok(!visibleConcepts(g).has('spears'));
-  assert.ok(!visibleConcepts(g).has('gearmaker'));
-  g.workers.gearmaker = 1;
-  g.stock.spears = 3;
-  g.paused = true;
-  const migrated = advance(g, 1);
-  assert.equal(migrated.stock.sticks, 4);
-  assert.equal(migrated.stock.spears, 0);
-  assert.equal(migrated.workers.woodworker, 1);
-  assert.equal(migrated.workers.gearmaker, 0);
-  assert.ok(validSave(migrated));
-});
-
-
 test('dwelling upgrades spend new materials, add capacity and fall back to basic shelters', async () => {
   const { housing } = await import('../lib/game.ts');
   const g = initialState();
@@ -815,91 +648,101 @@ test('successful care and actual herd growth unlock animal improvements', async 
   assert.equal(stopped.activity?.goatgrowth || 0, 0);
 });
 
-test('stone axes require practice and improve only equipped wood gatherers', async () => {
-  const { woodGathering } = await import('../lib/game.ts');
-  const g = initialState();
-  g.produced.wood = 20; g.produced.tools = 3;
-  assert.ok(!advance(g, 1).tech.includes('stoneaxes'));
-  g.activity = { woodcutter: 120 };
-  assert.ok(advance(g, 1).tech.includes('stoneaxes'));
-  g.workers = { hunter: 2, woodcutter: 2 };
-  g.stock.tools = 1;
-  const baseline = advance(g, 1);
-  g.tech = ['stoneaxes'];
-  assert.equal(woodGathering(g).method, 'Mixed methods');
-  assert.equal(woodGathering(g).multiplier, 1.5);
-  const equipped = advance(g, 1);
-  assert.ok(Math.abs(equipped.stock.wood - baseline.stock.wood * 1.5) < 1e-8);
-  assert.equal(equipped.stock.tools, 0.925);
-  g.stock.tools = 0;
-  assert.equal(woodGathering(g).method, 'Collecting deadwood');
-  assert.equal(advance(g, 1).stock.wood, 1);
-  g.stock.tools = 2;
-  assert.equal(woodGathering(g).method, 'Cutting with stone axes');
-  g.workers.hunter = 0;
-  assert.equal(advance(g, 1).stock.tools, 2);
-});
 
-
-
-test('legacy flint knappers and points merge into stone toolmaking once', async () => {
-  const { visibleConcepts } = await import('../lib/game.ts');
-  const g = initialState();
-  g.paused = true;
-  g.tech = ['woodworking','stonepoints'];
-  g.workers = { pointmaker: 2, toolmaker: 1 };
-  g.stock.points = 4;
-  g.stock.tools = 2;
-  g.produced.points = 7;
-  g.produced.tools = 3;
-  const next = advance(g, 1);
-  assert.equal(next.workers.toolmaker, 3);
-  assert.equal(next.workers.pointmaker, 0);
-  assert.equal(next.stock.tools, 6);
-  assert.equal(next.stock.points, 0);
-  assert.equal(next.produced.tools, 10);
-  assert.ok(!visibleConcepts(next).has('points'));
-  assert.ok(!visibleConcepts(next).has('pointmaker'));
-  assert.deepEqual(advance(next, 1), next);
-  assert.ok(validSave(next));
-});
-
-
-test('general stone tool benefits consume tools only during productive work', async () => {
-  const { ratePreview } = await import('../lib/game.ts');
-  const g = initialState();
-  g.stock.tools = 200;
-  g.workers = { hunter: 1, toolmaker: 1 };
-  const preview = ratePreview(g);
-  assert.equal(preview.toolConsumption.hunter, 0.05);
-  assert.equal(preview.toolConsumption.toolmaker || 0, 0);
-  assert.equal(advance(g, 1).stock.tools, 199.95);
-  g.paused = true;
-  assert.deepEqual(ratePreview(g).toolConsumption, {});
-  assert.equal(advance(g, 100).stock.tools, 200);
-  g.paused = false; g.workers = {};
-  assert.equal(advance(g, 100).stock.tools, 200);
-});
-
-
-test('tool production maintains a modest reserve and resumes after consumption', async () => {
-  const { toolReserve, stoneEfficiency } = await import('../lib/game.ts');
-  const g = initialState();
-  g.tech = ['woodworking'];
-  g.settings = { showHuntingGuide: true, autoGrowth: false };
-  g.workers = { hunter: 2, woodworker: 1 };
-  g.stock.wood = 400;
-  const next = advance(g, 300);
-  assert.ok(next.stock.sticks <= toolReserve(next, 'sticks') + 0.4);
-  assert.ok(next.stock.sticks >= 2);
-  const reserve = initialState();
-  reserve.tech = ['woodworking'];
-  reserve.workers = { woodworker: 1, hunter: 2 };
-  reserve.stock.sticks = 5; reserve.stock.wood = 100;
-  assert.equal(advance(reserve, 1).stock.wood, 100);
-  reserve.stock.sticks = 0;
-  assert.ok(advance(reserve, 1).stock.sticks > 0);
-  reserve.stock.tools = 3;
-  assert.equal(stoneEfficiency(reserve), 1);
-});
-
+import {environment,productionDetails,visibleConcepts,resources,compendium} from '../lib/game.ts'
+const stable=()=>({...initialState(),randomSeed:1,settings:{showHuntingGuide:false,autoGrowth:false}})
+test('legacy tool workers become free even on pause and old storage survives exactly once',()=>{
+ const g=pausedInitialState()
+ g.workers={woodworker:1,toolmaker:2,pointmaker:1,basketmaker:1}
+ g.stock.baskets=23;g.stock.tools=5;g.tech=['woodworking','basketry']
+ assert.ok(validSave(g))
+ const n=advance(g,0)
+ assert.deepEqual(n.workers,{})
+ assert.equal(capacity(n,'food'),715)
+ assert.deepEqual(advance(n,0),n)
+ assert.ok(validSave(n))
+ assert.equal(g.stock.tools,5)
+})
+test('no stock or jobs for equipment at any technology level',()=>{
+ const g=stable();g.tech=technologies.map(t=>t.id)
+ for(const k of ['toolmaker','woodworker','gearmaker','pointmaker','basketmaker','netmaker','nets','baskets','points','sticks','spears','tools']){
+  assert.ok(!visibleConcepts(g).has(k)&&!resources[k]&&!jobs.some(j=>j.id===k))
+  assert.equal(assign(g,k,1),g)
+ }
+})
+test('specific passive bonuses stack additively and match actual output',()=>{
+ const g=stable();g.tech=['woodworking','spearmaking','tracking','knives','stoneaxes','basketry','netting','fishing']
+ g.workers={hunter:1,woodcutter:1,knapper:1,fisher:1,gatherer:1}
+ const n=advance(g,1)
+ assert.equal(n.stock.stone,.8)
+ assert.equal(n.produced.hides,.26)
+ for (const [id,rate] of Object.entries({hunter:2.1,woodcutter:.75,gatherer:1.25,fisher:2.625})){
+  const d=productionDetails(g,id)[0];assert.ok(Math.abs(d.total-rate)<1e-8)
+ }
+ assert.ok(Math.abs(n.produced.food-5.975)<1e-8)
+})
+test('wild stocks decline under pressure and recover without intervention when rested',()=>{
+ for(const id of ['hunter','fisher','gatherer','woodcutter']){
+  const g=stable();g.tech=['fishing'];g.population=25;g.workers={[id]:20,farmer:5};g.tech.push('agriculture')
+  const busy=advance(g,600)
+  assert.ok(environment(busy,id).factor<.6,id)
+  busy.workers={}
+  const rested=advance(busy,1800)
+  assert.ok(environment(rested,id).factor>.99,id)
+  assert.ok(validSave(rested))
+ }
+})
+test('invalid environmental values are rejected',()=>{
+ for(const value of [-1,2,Infinity,NaN])assert.ok(!validSave({...stable(),abundance:{hunter:value}}))
+})
+test('hunting milestones use accumulated labour, independent of boosts',()=>{
+ const g=stable();g.workers={hunter:5}
+ const n=advance(g,19);assert.ok(!n.tech.includes('tracking'))
+ assert.ok(advance(n,1).tech.includes('tracking'))
+ assert.ok(advance(n,2981).tech.includes('tradition'))
+})
+test('farming requires practice and excess labour gives diminishing returns',()=>{
+ const g=stable();g.discoveries=['rice','river'];g.workers={gatherer:1}
+ const n=advance(g,599);assert.ok(n.tech.includes('seeds')&&!n.tech.includes('agriculture'))
+ const f=advance(n,1);f.workers={farmer:5};f.discoveries=['rice','river']
+ assert.ok(f.tech.includes('agriculture'))
+ assert.ok(Math.abs(productionDetails(f,'farmer')[0].total-3.48)<1e-6)
+ const late=advance(f,800)
+ assert.ok(late.tech.includes('selection'))
+ assert.ok(productionDetails(late,'farmer')[0].total>5)
+})
+test('axes require practice and materials without using up a supply',()=>{
+ const g=stable();g.workers={hunter:1,woodcutter:1,knapper:1}
+ const n=advance(g,200)
+ assert.ok(n.tech.includes('stoneaxes'))
+ assert.equal(advance(n,1).produced.wood-n.produced.wood,.75)
+})
+test('all discoveries reachable with manual staffing from five people',()=>{
+ let g=initialState();g.randomSeed=123456789;g.workers={hunter:2,gatherer:3}
+ for(let i=0;i<360;i++){
+  g=advance(g,10)
+  for(const id of ['woodcutter','knapper','hideworker','shelterbuilder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','enclosurebuilder','animalkeeper']){
+   if(visibleConcepts(g).has(id)&&!g.workers[id])g=assign(g,id,1)
+  }
+ }
+ g=advance(g,4500)
+ assert.deepEqual(compendium.filter(e=>!g.discoveries.includes(e.id)).map(e=>e.id),[])
+ assert.deepEqual(technologies.filter(t=>!g.tech.includes(t.id)).map(t=>t.id),[])
+ assert.ok(validSave(g))
+})
+test('new residents wait for manual assignment even after all hunting milestones',()=>{
+ const g=initialState();g.workers={hunter:2,gatherer:3};g.randomSeed=42
+ const n=advance(g,8000)
+ assert.ok(n.population>5)
+ assert.deepEqual(n.workers,g.workers)
+ assert.ok(n.tech.includes('tradition'))
+})
+test('overworked grounds give diminishing returns and partial rest restores yields',()=>{
+ const g=stable();g.population=12;g.workers={hunter:12}
+ const n=advance(g,300)
+ const low=environment(n,'hunter').factor
+ n.workers.hunter=1
+ const m=advance(n,100)
+ assert.ok(low<.7&&environment(m,'hunter').factor>low)
+ assert.deepEqual(advance({...n,paused:true},900).abundance,n.abundance)
+})

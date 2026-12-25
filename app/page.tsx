@@ -524,13 +524,14 @@ export default function Home() {
                 Assign gatherers and hunters for food. Each food threshold
                 automatically adds an unassigned settler and keeps any excess
                 food. Every person eats 0.15 food/s. Add woodcutters, stone
-                collectors and tool makers to develop your village. Discoveries
+                collectors and hide workers to develop your village. Discoveries
                 emerge automatically from lifetime production, without spending
                 resources. Jobs continuously consume their listed inputs. Empty
                 inputs slow that job. An empty food stockpile has no penalty.
                 Non-food jobs wait until food production exceeds village upkeep
-                and assigned job inputs. Food producers always work. Tools help
-                your people work more effectively. Saves and up to 8 hours of
+                and assigned job inputs. Food producers always work. Tool discoveries permanently improve specific jobs.
+                Rest crowded hunting, gathering, fishing and forestry areas to restore yields.
+                Gather wild grains and find fresh water to learn cultivation. Saves and up to 8 hours of
                 offline progress stay in this browser.
               </p>
               <button onClick={() => setHelp(false)}>Got it</button>
@@ -571,7 +572,7 @@ export default function Home() {
                   hunters explore the surrounding landscape.
                 </p>
               )}
-              {['Plants', 'Water sources'].map((category) => {
+              {['Plants', 'Animals', 'Water sources', 'Materials'].map((category) => {
                 const entries = compendium.filter(
                   (e) =>
                     e.category === category && game.discoveries?.includes(e.id),
@@ -637,11 +638,14 @@ export default function Home() {
                         </h3>
                         <p>{t.description}</p>
                         <small>
-                          {!available
-                            ? `Requires ${t.requires.map((id) => technologies.find((x) => x.id === id)?.name).join(', ')}`
-                            : t.id === 'agriculture'
-                              ? 'Discovered through wild grain and fresh water'
-                              : `Produced over time: ${recipe(t.milestones)}`}
+                          {[
+                            ...t.requires.map(id=>technologies.find(x=>x.id===id)?.name),
+                            ...(t.find||[]).map(id=>compendium.find(x=>x.id===id)?.name),
+                            recipe(t.milestones),
+                            ...Object.entries(t.activity||{}).map(([id,v])=>
+                              id==='goatgrowth' ? v+' goats raised' :
+                              (jobs.find(j=>j.id===id)?.name || 'Goat care')+' · '+v+' seconds of practice')
+                          ].filter(Boolean).join(' · ') || 'Discovered through exploration'}
                         </small>
                         <span className="discovery-status">
                           {done
@@ -660,7 +664,7 @@ export default function Home() {
       </main>
       <footer>
         CIV IDLE <span>The first chapter of civilization.</span>
-        <span>Prototype 0.1 · Local autosave · 8h offline progress</span>
+        <span>Prototype 0.2 · Local autosave · 8h offline progress</span>
       </footer>
     </div>
   );

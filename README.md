@@ -33,4 +33,11 @@ Saves are separate for each site/browser. Clearing browser data removes the save
 
 The browser game now also has a standalone desktop packaging path. Run `npm run desktop:build`, then `npm run desktop:play` with Node 22. `npm run desktop:package` creates a local distributable folder. See [desktop/README.md](desktop/README.md) for architecture, saves, packaging, and the remaining Steam release work. This does not publish anything.
 
-Discoveries emerge from exploration, production and activity milestones, including offline work. Undiscovered concepts remain hidden. Tools gradually wear out, while craftspeople maintain modest reserves. Existing saves preserve unlocked discoveries.
+Discoveries emerge from exploration, production and activity milestones, including offline work. Undiscovered concepts remain hidden. Tools are permanent discoveries for particular jobs. Older saves preserve unlocks and basket storage. Former equipment workers become unassigned.
+
+## Hunter-gatherer update
+
+- Select a profession to inspect base output, bonuses, actual gross rates and accumulated practice. New people always wait for manual assignment.
+- Wildlife, plants, fish and timber recover when pressure drops. The panel shows how many workers the habitat can sustain. Excess workers temporarily raise output before resources thin out.
+- Gather grain and locate fresh water. Continued gathering unlocks cultivation at 600 worker-seconds. Fields support a fixed number of efficient farmers. Experience, irrigation and managed herds improve farming.
+- Keep hunting for hides and exploring for clay. Collect 10 stone and 3 hides to learn knife use and hide preparation. Tools need no upkeep.
