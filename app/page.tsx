@@ -734,28 +734,45 @@ export default function Home() {
               <WorldMap key={mapSession} game={game} onChange={setGame} openHome={()=>setTab('workers')}/>
             </TabsContent>
             <TabsContent value="compendium">
-              <div className="list-heading">
-                <h2>Your compendium</h2>
-                <span>Discoveries from exploration</span>
-              </div>
+              <header className="journal-title">
+                <LineArt id="learning" size={36}/>
+                <div>
+                  <span>Discoveries from exploration</span>
+                  <h2>Your compendium</h2>
+                </div>
+                <svg viewBox="0 0 144 44" aria-hidden="true" className="journal-stars">
+                  <path d="M5 30L31 13L58 26L84 8L107 32L136 20M58 26L75 39L107 32" fill="none" stroke="#56748e"/>
+                  {[[5,30],[31,13],[58,26],[107,32],[136,20],[75,39]].map(([x,y])=>
+                    <circle key={x} cx={x} cy={y} r={x===58?3:2} fill="currentColor"/>)}
+                  <path d="M84 1L85.5 6.5L91 8L85.5 9.5L84 15L82.5 9.5L77 8L82.5 6.5Z" fill="currentColor"/>
+                </svg>
+              </header>
               {!game.discoveries?.length && (
                 <p className="help">
                   Your compendium is empty. Gatherers explore plant life, and
                   hunters explore the surrounding landscape.
                 </p>
               )}
-              {['Plants', 'Animals', 'Water sources', 'Materials'].map((category) => {
+              {[
+                ['Plants','herbs'], ['Animals','deer'],
+                ['Water sources','lake'], ['Materials','bank'],
+              ].map(([category,art]) => {
                 const entries = compendium.filter(
                   (e) =>
                     e.category === category && game.discoveries?.includes(e.id),
                 );
                 if (!entries.length) return null;
                 return (
-                  <section key={category}>
-                    <h2>{category}</h2>
+                  <section key={category} className="journal-section" data-artwork={art}>
+                    <div className="journal-category">
+                      <span className="journal-seal"><LineArt id={art} size={27}/></span>
+                      <h3>{category}</h3>
+                      <span className="journal-rule" aria-hidden="true"/>
+                      <span className="journal-count">{entries.length} found</span>
+                    </div>
                     {[...new Set(entries.map((e) => e.group))].map((group) => (
                       <div key={group}>
-                        <h3>{group}</h3>
+                        <h4 className="journal-group">{group}</h4>
                         <div className="research-grid">
                           {entries
                             .filter((e) => e.group === group)
@@ -764,7 +781,7 @@ export default function Home() {
                                 className="tech-card complete"
                                 key={e.id}
                               >
-                                <LineArt id={e.id} size={40}/><h3>{e.name}</h3>
+                                <LineArt id={e.id} size={40}/><h5>{e.name}</h5>
                                 <p>{e.description}</p>
                                 <small>
                                   Found by{' '}
