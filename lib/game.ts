@@ -1076,7 +1076,7 @@ export const technologies: Tech[] = [
       "wood": 3,
       "hides": 1
     },
-    "description": "Collected wood and hunting hides reveal shelter-making. Hide workers must prepare the hides before construction. Assign builders to shelters. Each adds room for two people."
+    "description": "Collected wood and hunting hides reveal shelter-making. Hide workers must prepare the hides before construction. Assign builders to shelters. Each shelter houses two people, rising to three with Village traditions."
   },
   {
     "id": "dwellings",
@@ -1442,7 +1442,7 @@ export const technologies: Tech[] = [
       "pottery": 35,
       "clothing": 25
     },
-    "description": "Become a lasting community. Add 5 population capacity."
+    "description": "Gain five permanent spaces. Each existing and future shelter now houses three people before upgrades."
   },
   {
     "id": "selection",
@@ -1983,7 +1983,7 @@ export function buildRows(g:Game):BuildRow[]{
     let count=0,fraction=0,labour=100,limit=Infinity,name:string,cost:Record<string,number>;
     if(id==='shelters'){
       name='Shelters';cost={wood:20,preparedhides:10};count=g.shelters||0;fraction=g.shelterProgress||0;
-      if(rule.mode==='spare')limit=Math.ceil((rule.target!+g.population-housing(g))/2);
+      if(rule.mode==='spare')limit=Math.ceil((rule.target!+g.population-housing(g))/shelterBeds(g));
     }else if(id==='upgrades'){
       name='Housing upgrades';cost={wood:30,clay:20,fibres:10};count=g.upgradedShelters||0;fraction=g.dwellingProgress||0;
       limit=(g.shelters||0)-count;
@@ -2541,10 +2541,11 @@ export const unlocked = (g: Game, t?: string) =>
   g.tech.includes(t) ||
   (t==='construction'&&taskIds.some(id=>g.tech.includes(constructionTech[id]))) ||
   (t === 'clayworking' && g.tech.includes('pottery'));
+export const shelterBeds=(g:Game)=>knows(g,'community')?3:2;
+export const shelterCapacity=(g:Game)=>(g.shelters||0)*shelterBeds(g)+(g.upgradedShelters||0)*2;
 export const housing = (g: Game) => Math.min(10_000_000_000,Math.max(districtSize(g),
   10 + (knows(g,'city')?25:0) + (found(g,'spring') ? 2 : 0) +
-  (g.shelters || 0) * 2 +
-  (g.upgradedShelters || 0) * 2 +
+  shelterCapacity(g) +
   g.buildings.home * 5 +
   (g.tech.includes('community') ? 5 : 0)));
 export const capacity = (g: Game, _k: string) =>
@@ -2553,8 +2554,20 @@ export const capacity = (g: Game, _k: string) =>
   Math.floor(g.stock.pottery || 0) * 2 +
   (g.legacyStorage || 0) +
   (knows(g,'basketry') ? 100 : 0) + (knows(g,'preservation') ? 300 : 0));
-export const workerCost = (g: Game) =>
-  knows(g,'city') ? 150*growthBatch(g) : Math.ceil(30 * Math.pow(1.12, Math.min(65,g.population - 5)));
+// Keep the original five-person opening. Beyond 15 residents, farmed
+// settlements approach the charter rate gradually, without a storage wall.
+export function workerCost(g:Game){
+  if(knows(g,'city'))return 150*growthBatch(g);
+  if(g.population<=15)return Math.ceil(30*1.12**(g.population-5));
+  const farming=knows(g,'agriculture');
+  return Math.min(farming?150:300,Math.ceil(94+(g.population-15)*(farming?1.6:6)));
+}
+export function growthShortfall(g:Game){
+  const city=knows(g,'city');
+  if(!city&&g.population<30)return 0;
+  const buffer=city?Math.max(1,g.population*.03):.15;
+  return Math.max(0,growthBatch(g)*.15+buffer-foodBalance(g.paused?{...g,paused:false}:g,false));
+}
 export const buildingCost = (
   g: Game,
   k: 'home' | 'warehouse',
@@ -3181,7 +3194,7 @@ export function advance(g: Game, seconds: number) {
     if (n.settings?.autoGrowth !== false)
       while (n.population < housing(n) && spendable(n,'food') >= workerCost(n)) {
         const batch=growthBatch(n);
-        if(knows(n,'city')&&foodBalance(n,false)<batch*.15+Math.max(1,n.population*.03))break;
+        if(growthShortfall(n)>1e-9)break;
         n.stock.food -= workerCost(n);
         n.population+=batch;
         if(n.preferred && knows(n,'stewards')){
@@ -3291,6 +3304,8 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
         ? 'Population capacity reached—prioritise shelters in Builders.'
         : 'Your camp has reached its population capacity.',
     );
+  if(g.population<housing(g)&&g.settings?.autoGrowth!==false&&growthShortfall(g)>1e-9)
+    add('food','Growth needs another '+(Math.ceil(growthShortfall(g)*100)/100)+' food/s before cooking. Assign more food producers.');
   if(g.camps){
     const report=tradeReport(g);
     for(const d of atlas(g)){

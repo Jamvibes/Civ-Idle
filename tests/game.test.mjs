@@ -807,7 +807,8 @@ test('record keeping requires 25 people, tablets and a hall, then staffing is op
  assert.deepEqual(advance(n,1).workers,g.workers)
  n.preferred='gatherer'
  const later=advance(n,1)
- assert.equal(later.workers.gatherer,1)
+ assert.equal(later.population,27)
+ assert.equal(later.workers.gatherer,2)
  assert.equal(later.workers.hunter,1)
  assert.ok(validSave(later))
 })
@@ -1624,4 +1625,39 @@ test('monuments affect travel, plots, construction, logistics and orbital supply
  assert.equal(jobInputs(g,'pilot').fuel,undefined)
  assert.equal(advance(g,1).stock.energy,60)
  assert.equal(colonyRates(newColony(),true).power,1)
+})
+
+test('growth preserves opening costs and approaches the charter cost without exceeding storage',()=>{
+ const g=stable()
+ assert.equal(artGame.workerCost(g),30)
+ g.population=15
+ assert.equal(artGame.workerCost(g),94)
+ g.population=50
+ assert.equal(artGame.workerCost(g),300)
+ g.tech=['agriculture']
+ assert.equal(artGame.workerCost(g),150)
+ for(let n=5;n<=200;n++){
+   g.population=n
+   assert.ok(artGame.workerCost(g)<=150&&artGame.workerCost(g)<=capacity(g,'food'))
+ }
+})
+test('established farming villages cross 50 with housing and sustainable food, even after reloading',()=>{
+ let g=stable()
+ g.population=50;g.shelters=14;g.stock.food=150;g.settings.autoGrowth=true
+ g.tech=['agriculture','community','sheltermaking']
+ assert.equal(artGame.housing(g),57)
+ assert.equal(advance(g,1).population,50)
+ g.workers={farmer:30}
+ assert.equal(advance(g,1).population,51)
+ const n=advance(g,300)
+ assert.equal(n.population,57)
+ assert.deepEqual(n,advance(JSON.parse(JSON.stringify(advance(g,120))),180))
+ assert.ok(validSave(n))
+})
+test('village traditions apply to existing shelters and spare bed targets',()=>{
+ const g=stable();g.tech=['agriculture','stewards','sheltermaking','community','dwellings']
+ g.population=20;g.shelters=1;g.upgradedShelters=1
+ assert.equal(artGame.housing(g),20)
+ const next=artGame.setBuildRule(g,'shelters',{weight:2,mode:'spare',target:6})
+ assert.equal(artGame.buildRows(next).find(r=>r.id==='shelters').limit,200)
 })

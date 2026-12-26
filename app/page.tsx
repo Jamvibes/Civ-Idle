@@ -42,7 +42,7 @@ import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
   type Directive, chronicle, monuments, workName, policy, enqueue, reorder, reserve, canReserve, spendable, tradeReport, identity, localFinds, currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
-  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
+  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthShortfall, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
   jobs,
@@ -320,7 +320,13 @@ export default function Home() {
   const task=currentTask(game);
   const { rates, blocked } = ratePreview(game);
   const batch=growthBatch(game);
-  const growthHeld=game.tech.includes('city')&&foodBalance(game,false)<batch*.15+Math.max(1,game.population*.03);
+  const deficit=growthShortfall(game);
+  const room=game.population<housing(game);
+  const growthHint=game.settings?.autoGrowth===false?'Growth paused':
+    !room?(game.tech.includes('sheltermaking')?'Build shelters in Builders':'Discover shelter-making'):
+    deficit>1e-9?'Need '+(Math.ceil(deficit*100)/100)+' more food/s before cooking':
+    reserve(game,'food')&&spendable(game,'food')<workerCost(game)?fmt(reserve(game,'food'))+' food reserved':
+    batch>1?'Next '+fmt(batch)+' people':'Next person · automatic';
   const hint=experimentHint(game);
   const era = Math.max(
     0,
@@ -423,8 +429,7 @@ export default function Home() {
             <div>
               <label htmlFor="auto-growth">Automatic population growth</label>
               <p>
-                Spend the food threshold to welcome a new person. Excess food is
-                kept.
+                Spend surplus food to welcome new residents. From 30 residents, growth also needs enough ongoing food production.
               </p>
             </div>
             <Switch
@@ -607,15 +612,9 @@ export default function Home() {
             </div>
             <div className="work-count">
               <strong>
-                {game.population >= housing(game)
-                  ? 'At capacity'
-                  : `${fmt(game.stock.food)} / ${fmt(workerCost(game))} food`}
+                {room?`${fmt(spendable(game,'food'))} / ${fmt(workerCost(game))} food`:'At capacity'}
               </strong>
-              <span>
-                {game.settings?.autoGrowth === false
-                  ? 'growth paused'
-                  : reserve(game,'food')&&spendable(game,'food')<workerCost(game)?'Keep '+fmt(reserve(game,'food'))+' food in reserve':growthHeld&&game.population<housing(game)?'Grow more food for a 20% buffer':batch>1?'Next '+fmt(batch)+' people':'next person · automatic'}
-              </span>
+              <span>{growthHint}</span>
             </div>
           </div>
           <div className="notice" role="status">
@@ -810,9 +809,11 @@ export default function Home() {
             <div className="help">
               <strong>Build a civilization, one connection at a time.</strong>
               <p>
-                Assign gatherers and hunters for food. Each food threshold
-                adds a settler, unassigned unless you have chosen a profession and keeps any excess
-                food. Every person eats 0.15 food/s. Add woodcutters, stone
+                Assign gatherers and hunters for food. Every resident eats 0.15 food/s.
+                Agriculture caps the cost of welcoming a new resident at 150 food.
+                From 30 residents, villages need enough production before cooking to feed
+                the next person and keep 0.15 food/s spare. Chartered cities keep a larger buffer.
+                New residents wait for assignments unless you choose a profession. Add woodcutters, stone
                 collectors and hide workers to develop your village. Discoveries
                 emerge automatically from lifetime production, without spending
                 resources. Jobs continuously consume their listed inputs. Empty

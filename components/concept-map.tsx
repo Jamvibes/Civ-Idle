@@ -26,7 +26,7 @@ import {
   waitingForFood,
   assign,
   capacity,
-  workerCost,
+  workerCost, shelterBeds, shelterCapacity, spendable, growthShortfall,
   heatSupply,
   industryNodes,
   productionDetails,
@@ -187,7 +187,7 @@ export default function ConceptMap({
     },
     shelters: {
       name: 'Shelters',
-      description: `${game.shelters || 0} completed shelters provide ${((game.shelters || 0) + (game.upgradedShelters || 0)) * 2} extra population spaces. The original camp supports 10 people; current total capacity is ${housing(game)}. Upgraded dwellings: ${game.upgradedShelters || 0}. Next shelter: ${number((game.shelterProgress || 0) * 100)}%. Upgrade progress: ${number((game.dwellingProgress || 0) * 100)}%. Set priorities in Builders. Each new shelter takes 20 wood and 10 prepared hides. Upgrades take 30 wood, 20 clay and 10 fibres.`,
+      description: `${game.shelters || 0} completed shelters provide ${shelterCapacity(game)} extra population spaces. Each shelter houses ${shelterBeds(game)} people, plus two when upgraded. Total capacity is ${housing(game)}. Upgraded dwellings: ${game.upgradedShelters || 0}. Next shelter: ${number((game.shelterProgress || 0) * 100)}%. Upgrade progress: ${number((game.dwellingProgress || 0) * 100)}%. Set priorities in Builders. Each new shelter takes 20 wood and 10 prepared hides. Upgrades take 30 wood, 20 clay and 10 fibres.`,
       summary: `${game.shelters || 0} built · ${number((game.shelterProgress || 0) * 100)}% next`,
     },
     heat: {
@@ -353,7 +353,7 @@ export default function ConceptMap({
     edges.push({
       from: 'shelters',
       to: 'population',
-      label: `+${((game.shelters || 0) + (game.upgradedShelters || 0)) * 2} population capacity`,
+      label: `+${shelterCapacity(game)} population capacity`,
       kind: 'output',
     });
   const connected = edges.filter(
@@ -686,7 +686,7 @@ export default function ConceptMap({
                           aria-hidden="true"
                           className="food-growth-fill"
                           style={{
-                            height: `${Math.min(100, (game.stock.food / workerCost(game)) * 100)}%`,
+                            height: `${Math.min(100, (spendable(game,'food') / workerCost(game)) * 100)}%`,
                           }}
                         />
                       )}
@@ -699,7 +699,7 @@ export default function ConceptMap({
                             ? `${number(game.workers[n.id] || 0)} ${(n.id==='builder')||waitingForFood(game, n.id) ? 'assigned' : 'working'}`
                             : r
                               ? n.id === 'food'
-                                ? `${number(game.stock.food)} / ${number(workerCost(game))}`
+                                ? `${number(spendable(game,'food'))} / ${number(workerCost(game))}`
                                 : number(game.stock[n.id])
                               : concepts[n.id]?.summary ||
                                 `${number(game.population)} settlers`}
@@ -784,6 +784,14 @@ export default function ConceptMap({
                       ? `${number(game.stock[selected])} stored / ${number(capacity(game, selected))} capacity.`
                       : 'Food sustains the village and welcomes new settlers. Assign idle people to the work your village needs.')}
                 </p>
+                {selected==='population'&&<section className="connection-group">
+                  <h4>Population growth</h4>
+                  <p>{game.population} of {housing(game)} places filled · {number(game.population*.15)} food/s upkeep</p>
+                  <p>{number(spendable(game,'food'))} food above reserves · {number(workerCost(game))} needed for {growthBatch(game)===1?'one resident':number(growthBatch(game))+' residents'}</p>
+                  <p>{game.tech.includes('agriculture')?'Agriculture caps the cost at 150 food per person.':'Discover Agriculture to lower the cost of growing a large settlement.'}</p>
+                  {(game.population>=30||game.tech.includes('city'))&&<p>{game.tech.includes('city')?'Cities keep a food buffer of 20% of current upkeep or 1 food/s, whichever is larger.':'After feeding the next resident, keep 0.15 food/s spare before cooking.'}
+                    {growthShortfall(game)>1e-9?' Increase production by '+(Math.ceil(growthShortfall(game)*100)/100)+' food/s.':''}</p>}
+                </section>}
                 {luxuries.includes(selected)&&<p>Bring this good home from expeditions or outposts. At the market one unit buys {1/exportCost(selected)} imported goods with freight.</p>}
                 {selected==='publicworks'&&<button className="open-works" onClick={()=>{
                   const menu=document.querySelector<HTMLDetailsElement>('#public-works');

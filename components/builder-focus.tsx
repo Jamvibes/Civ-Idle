@@ -1,6 +1,6 @@
 import LineArt from '@/components/line-art';
 import {
-  builderSpeed, crewPreview, resources, setBuildRule, type BuildRule, type Game,
+  builderSpeed, shelterBeds, crewPreview, resources, setBuildRule, type BuildRule, type Game,
 } from '@/lib/game';
 
 const levels = [[0,'Off'],[1,'Low'],[2,'Normal'],[4,'High']] as const;
@@ -35,6 +35,8 @@ export default function BuilderFocus({game,onChange,rows=crewPreview(game)}:{
           <div className="build-label"><LineArt id={icon} size={22}/><strong>{name}</strong>
             <span>{project?percent+'%':fmt(r.count)+' built'}</span>
           </div>
+          {id==='shelters'&&<small>+{shelterBeds(game)} places per shelter</small>}
+          {id==='upgrades'&&<small>+2 places per upgrade</small>}
           {!waiting&&<progress aria-label={name+' progress'} value={r.fraction} max={1}/>}
           <div role="group" aria-label={name+' priority'} className="build-priorities">
             {levels.map(([weight,label])=><button key={label} aria-pressed={rule.weight===weight}
