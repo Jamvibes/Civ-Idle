@@ -29,6 +29,7 @@ test('assignments preserve population and prevent locked or negative jobs', () =
 });
 test('food attracts migrants without buying residents and housing limits parties',()=>{
   const g=initialState()
+  g.randomSeed=123456789
   g.workers={hunter:5}
   g.stock.food=100
   g.migrationProgress=.99
@@ -311,7 +312,7 @@ test('a stockpile alone cannot support growth and both clocks freeze when blocke
   assert.equal(populationGrowth(g).reason,'food')
   for(const blocked of [g,{...g,paused:true,workers:{hunter:5}},
       {...g,workers:{hunter:5},settings:{...g.settings,autoGrowth:false}},
-      {...g,workers:{hunter:10},population:10}]){
+      {...g,workers:{hunter:12},population:12,discoveries:['spring']}]){
     const n=advance(blocked,30)
     assert.equal(n.population,blocked.population)
     assert.equal(n.migrationProgress,.9)
@@ -1519,6 +1520,9 @@ test('horses, roads, trucks and automation improve actual routes and survey time
  let g=farmGame();g.surveyed=[];g.herd.other={horses:2}
  const d=atlas(g).find(x=>x.id==='bend')
  assert.equal(surveySpeed(g,d),1.5)
+ const guided={...g,completed:['circle']}
+ assert.equal(surveySpeed(guided,d),1.75)
+ assert.deepEqual(artGame.surveyBonuses(guided,d).map(x=>x.name),['Stone circle','Mounted scouts'])
  const n=sendScouts(g,'bend')
  assert.equal(artGame.returnTime(n.trips[0],n),30)
  assert.ok(advance(n,30).surveyed.includes('bend'))
@@ -1659,7 +1663,7 @@ test('natural growth scales with population and discoveries, migration fades wit
 })
 test('simultaneous arrivals respect the final bed and both clocks resume from saves',()=>{
  const g=initialState()
- g.workers={hunter:9};g.population=9;g.stock.food=100
+ g.workers={hunter:9};g.population=9;g.stock.food=100;g.randomSeed=123456789
  g.naturalProgress=.999;g.migrationProgress=.999
  const next=advance(g,1)
  assert.equal(next.population,10)
@@ -1730,4 +1734,31 @@ test('subsistence farms can cross fifty residents and offline growth matches liv
  assert.ok(after.population>50)
  assert.ok(validSave(after))
  assert.deepEqual(after,advance(JSON.parse(JSON.stringify(advance(g,30))),30))
+})
+
+test('stone circle starts a seasonal record only after early astronomy, including in older saves',()=>{
+ const g=stable()
+ g.tech=['agriculture','community'];g.workers={farmer:3}
+ g.activity={farmer:5000}
+ const before=advance(g,5)
+ assert.ok(!before.tech.includes('astronomy'))
+ before.completed=['circle']
+ const sky=advance(before,1)
+ assert.ok(sky.tech.includes('astronomy'))
+ assert.ok(!sky.tech.includes('calendar'))
+ const half=advance(sky,60)
+ assert.equal(half.activity.seasonWatch,60)
+ assert.equal(advance({...half,workers:{}},60).activity.seasonWatch,60)
+ assert.equal(advance({...half,paused:true},60).activity.seasonWatch,60)
+ const last=advance(JSON.parse(JSON.stringify(half)),59)
+ assert.ok(!last.tech.includes('calendar'))
+ const harvest=advance(last,1)
+ assert.ok(harvest.tech.includes('calendar'))
+ assert.deepEqual(advance(sky,120),harvest)
+ assert.ok(validSave(harvest))
+ assert.ok(Math.abs(artGame.foodBalance(harvest,false)-artGame.foodBalance(last,false)-3*.8*.2)<1e-8)
+ const net=n=>artGame.foodBalance({...n,settings:{...n.settings,subsistence:true}},false)
+ assert.ok(Math.abs(net(harvest)-net(last)-3*.8*.2*.45)<1e-8)
+ assert.deepEqual(artGame.surveyBonuses(harvest,{sea:false}),[{name:'Stone circle',amount:.25}])
+ assert.equal(surveySpeed(harvest,{sea:true}),1)
 })

@@ -42,7 +42,7 @@ import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
   type Directive, chronicle, monuments, workName, policy, enqueue, reorder, reserve, canReserve, spendable, tradeReport, identity, localFinds, currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
-  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, ration, foodBalance, populationGrowth, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
+  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, calendarSeconds, ration, foodBalance, populationGrowth, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
   jobs,
@@ -821,6 +821,11 @@ export default function Home() {
                 </section>
               ))}
               <details className="civic-panel"><summary>Completed works · {game.completed?.length||0}</summary>
+                {built(game,'circle')&&!game.tech.includes('calendar')&&<div className="policy">
+                  <strong>Seasonal calendar · {Math.floor(game.activity?.seasonWatch||0)} / {calendarSeconds}s</strong>
+                  <progress aria-label="Seasonal observations" max={calendarSeconds} value={game.activity?.seasonWatch||0}/>
+                  <small>{game.paused?'Resume to continue observing the sky.':game.workers.farmer?'Farmers are recording the sunrise between the stones.':'Assign a farmer to record the growing season.'}</small>
+                </div>}
                 {works.filter(w=>game.completed?.includes(w.id)).map(w=><p key={w.id}><LineArt id={w.id} size={20}/> {w.name} · {w.effect}</p>)}
               </details>
             </details>
@@ -973,9 +978,11 @@ export default function Home() {
                         <small>
                           {[
                             ...t.requires.map(id=>technologies.find(x=>x.id===id)?.name),
+                            ...(t.project?[workName(t.project)]:[]),
                             ...(t.find||[]).map(id=>compendium.find(x=>x.id===id)?.name),
                             recipe(t.milestones),
                             ...Object.entries(t.activity||{}).map(([id,v])=>
+                              id==='seasonWatch'?v+' seconds farming after Early astronomy':
                               id==='surplusTime'?v+' seconds with food reserves':
                               id==='powerTime'?v+' seconds with stored power':
                               id==='independence'?v+' seconds of self-sufficiency':

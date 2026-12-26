@@ -68,11 +68,12 @@ Use the industry buttons to fold groups into summary circles. Searching temporar
 
 ## Interstellar campaign preview
 
-The campaign has 13 chapters and 84 technologies. The original circles, passive tools and manual start remain. Clues appear during experiments. Three hunters, two smelters, stored food and stored energy can lead to new discoveries.
+The campaign has 13 chapters and 92 technologies. The original circles, passive tools and manual start remain. Clues appear during experiments. Three hunters, two smelters, stored food and stored energy can lead to new discoveries.
 
 - Population grows through migration and natural increase. The Population ring tracks the next arrival. Both clocks pause at capacity, during food shortages or when automatic growth is switched off. Old settlements begin with empty clocks and retain their existing food settings. New arrivals are idle unless a profession has been chosen after Village stewards.
 - Keep enough production before cooking to feed the new residents with 0.15 food/s left over. Cities keep at least 20% of current upkeep or 1 food/s, whichever is larger. Arrivals leave stored food intact. Five seconds of upkeep in storage attracts parties of up to two and ten seconds attracts up to three. A surplus, fire, shelters and farming speed up migration. Migration slows as population increases.
 - Natural growth starts at 3.2% per game minute, with additive bonuses to this rate from Controlled fire (+10%), the first shelter (+15%), Agriculture (+30%), Grain preservation (+15%), Pottery (+5%) and Herbal remedies (+30%). Controlled fire also opens two camp spaces. These rates are tuned for gameplay.
+- The Stone circle unlocks Early astronomy and gives land surveys +25% travel speed. Keep a farmer working for two minutes after the discovery to unlock the Seasonal calendar. Progress is cumulative and visible in Farmers and Completed works. The calendar adds 20% of base harvest before hand processing.
 - The civic square, roads, great library, cathedral, railway, grid and national network raise regional housing capacity. Ten billion is the Earth population ceiling. Food and labour still constrain growth. A small population can finish the campaign.
 - Choose a method on the farmer, ironworker, carter or grid operator circle. Inputs replace the original recipe. Farmers revert to hand work for any shortfall. Other jobs can stall if their suppliers depend on their outputs. Switch methods to restart production. A change clears the input minimum.
 - Build a spaceport and launch a crewed capsule to complete Earth. Fuel engineers and flight crews supply the Mars expedition. The expedition and the generation ship each depart with 100 idle residents from Earth. Keep five more people at home.

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   ration,type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
   surveyRoutes,sendScouts,expeditions,recallScouts,returnTime,routeNeed,percentChange,localYield,seaLanes,seaAccess,luxuries,exportCost,idlePeople,explorers,regionalPeople,
-  policy, built, spendable, localFinds,terrainProfile,regionalPlans,surveySpeed,identity,investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
+  policy, built, spendable, localFinds,terrainProfile,regionalPlans,surveyBonuses,surveySpeed,identity,investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
   resources,compendium,campNames
 } from '@/lib/game';
 
@@ -138,11 +138,11 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
         </>:!explored(d.id)?<>
           <h3><LineArt id={d.sea?'sailing':'compass'}/> {d.clue}</h3>
           <p>{d.distance} travel stages · {d.sea?'Voyage':'Land survey'}. Survey to identify local goods and their yields. Cargo needs free storage at home.</p>
+          {surveyBonuses(g,d).map(b=><p key={b.name}>{b.name} · {percentChange(b.amount)} travel speed</p>)}
           {trip?<><progress value={d.seconds-trip.left} max={d.seconds} aria-label="Survey progress"/>
             <p>Select another uncharted region to send another party. Recall ends this trip without returning the food.</p>
             <button onClick={()=>onChange(n=>recallScouts(n,d.id))}>Recall explorers</button></>:!open.some(x=>x.id===d.id)?
             <p>{routeNeed(g,d)}</p>:<>
-              {surveySpeed(g,d)>1&&<p>{d.sea?'Navigation':'Mounted scouts'} · {percentChange(surveySpeed(g,d)-1)} travel speed</p>}
               <label>Explorers · {team}<input type="range" min={2} max={6} value={team} onChange={e=>setTeam(+e.target.value)}/></label>
               <p>{fmt(spendable(g,'food'))} food available · {fmt(idle)} idle. A larger party travels faster. Each destination can host one expedition at a time.</p>
               <button disabled={idle<team||spendable(g,'food')<d.food} onClick={()=>onChange(n=>sendScouts(n,d.id,team))}>Send · {d.food} food · {Math.ceil(d.seconds*2/team/surveySpeed(g,d))}s</button>

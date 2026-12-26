@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import {
-  atlas, policy, built, jobs, luxuries, exportCost, works, builderSpeed, percentChange, builderUpgrades, workFraction,
+  atlas, calendarSeconds, policy, built, jobs, luxuries, exportCost, works, builderSpeed, percentChange, builderUpgrades, workFraction,
   resources,
   technologies,
   unlocked,
@@ -966,6 +966,10 @@ export default function ConceptMap({
                 </section>}
                 {job?.id==='farmer'&&<section className="husbandry">
                   <h4>Crop priorities</h4>
+                  {game.tech.includes('astronomy')&&!game.tech.includes('calendar')&&<p>
+                    <LineArt id="astronomy" size={20}/> Seasonal observations · {Math.floor(game.activity?.seasonWatch||0)} / {calendarSeconds}s.
+                    Keep at least one farmer working to unlock the Seasonal calendar (+20% base harvest).
+                  </p>}
                   <p>Divide the harvest between crops. With all priorities off, farmers grow a mixed food crop.</p>
                   {crops.filter(c=>game.discoveries?.includes(c.id)).map(c=><div className="farm-row" key={c.id}>
                     <strong><LineArt id={c.id} size={24}/>{c.name} · {number(fieldMix(game).share(c.id)*100)}%</strong>

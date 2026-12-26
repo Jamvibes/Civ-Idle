@@ -704,9 +704,19 @@ export function haulage(g:Game,c:Camp,d:District){
   else if(horses){name='Pack horses';bonus=.4}
   return {name:auto?'Automated · '+name:name,bonus:bonus+(auto?.75:0)};
 }
+export function surveyBonuses(g:Game,d:District){
+  const bonuses:{name:string;amount:number}[]=[];
+  if(d.sea){
+    if(knows(g,'navigation'))bonuses.push({name:'Ocean navigation',amount:.25});
+    return bonuses;
+  }
+  if(built(g,'circle'))bonuses.push({name:'Stone circle',amount:.25});
+  if(knows(g,'saddles')&&g.herd?.other?.horses&&herdActivity(g.paused?{...g,paused:false}:g).working('horses')>=1)
+    bonuses.push({name:'Mounted scouts',amount:.5});
+  return bonuses;
+}
 export function surveySpeed(g:Game,d:District){
-  if(d.sea)return knows(g,'navigation')?1.25:1;
-  return (built(g,'circle')?.25:0)+(knows(g,'saddles')&&g.herd?.other?.horses&&herdActivity(g.paused?{...g,paused:false}:g).working('horses')>=1?1.5:1);
+  return surveyBonuses(g,d).reduce((speed,b)=>speed+b.amount,1);
 }
 export function identity(g:Game){
   const a=g.activity||{};
@@ -1772,7 +1782,12 @@ for (const [era,chapter] of chapters.entries()) {
     industryNodes.push({id:i.role,x:i.x,y:i.y},{id:i.material,x:i.x+(i.vertical?0:210),y:i.y+(i.vertical?200:0)});
   }
 }
+export const calendarSeconds=120;
 technologies.push(
+  {id:'astronomy',name:'Early astronomy',era:1,requires:['community'],project:'circle',milestones:{},
+    description:'Watch the Sun rise between the stones and mark its changing position. The Stone circle guides land surveys (+25% travel speed). Keep a farmer working for two minutes to develop a seasonal calendar.'},
+  {id:'calendar',name:'Seasonal calendar',era:1,requires:['astronomy','agriculture'],activity:{seasonWatch:calendarSeconds},milestones:{},
+    description:'Farmers compare sunrise markers with the timing of sowing and harvest. Better planting dates give +20% base farm harvest before hand processing.'},
   {id:'milking',name:'Milking',era:1,requires:['animalkeeping'],activity:{dairyCare:300},milestones:{},description:'Each tended goat or cow supplies 0.12 extra food/s.'},
   {id:'shearing',name:'Shearing',era:1,requires:['herdmanagement','fibres'],activity:{sheepCare:300},milestones:{},description:'Each tended sheep provides 0.16 wool fibres/s. Weave fibres into clothing.'},
   {id:'saddles',name:'Saddles',era:2,requires:['herdmanagement','clothing'],activity:{horseCare:300},milestones:{},description:'One tended horse gives land expeditions +50% travel speed.'},
@@ -1826,7 +1841,7 @@ const level=(g:Game,id:string)=>Number(built(g,id))+Number(built(g,id+'2'));
 export const built=(g:Game,id:string)=>!!g.completed?.includes(id);
 export const monuments=['circle','pyramids','aqueduct','library','grandCanal','cathedral','railway','dam','elevator','swarm'];
 works.push(
-  {id:'circle',name:'Stone circle',requires:'community',cost:{stone:240,wood:60},effect:'Seasonal markers give land surveys +25% travel speed.'},
+  {id:'circle',name:'Stone circle',requires:'community',cost:{stone:240,wood:60},effect:'Unlock Early astronomy. Two minutes of farming then reveal the Seasonal calendar (+20% base harvest). Land surveys travel 25% faster.'},
   {id:'pyramids',name:'Great pyramids',requires:'casting',cost:{stone:1200,bronze:70,wood:160},effect:'Organised stone crews give builders +50% base speed.'},
   {id:'aqueduct',name:'Aqueduct',requires:'engineering',cost:{stone:800,clay:350},effect:'Irrigate 16 extra plots and give farmers beyond the plot limit 60% efficiency.'},
   {id:'grandCanal',name:'Grand canal',requires:'mills',after:'canals',cost:{stone:1400,parts:140,wood:520},effect:'Inland water settlements share free barge service, carrying 4 extra goods/s without porters.'},
@@ -2180,7 +2195,8 @@ export function experimentHint(g:Game){
       if(done<seconds&&done>=seconds*.1){
         const role=key.replace(/Team$/,'');
         const profession=role==='shelterbuilder'?'Shelter construction':jobs.find(j=>j.id===role)?.name;
-        const hint=key==='dairyCare'?'Keep tending goats or cattle to discover milking.':
+        const hint=key==='seasonWatch'?'Keep a farmer working to match the sunrise markers to the growing season.':
+          key==='dairyCare'?'Keep tending goats or cattle to discover milking.':
           key==='sheepCare'?'Tend sheep to learn shearing.':
           key==='horseCare'?'Tend horses to develop saddles.':
           key==='surplusTime'?'Stored grain is beginning to ferment. Keep 250 food in reserve.':
@@ -2788,7 +2804,7 @@ export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   if (id==='farmer') add('bronzeBlades',.3);
   if (id==='smelter' && built(g,'kiln')) entries.push(['Shaft furnace',.5]);
   if(id==='miner')add('deepMining',1);
-  if(id==='farmer'){add('rotation',.5);add('mills',1)}
+  if(id==='farmer'){add('calendar',.2);add('rotation',.5);add('mills',1)}
   if(id==='scholar')add('printing',1);
   if(id==='woodcutter')add('mills',.2);
   if(id==='steelworker')add('factory',.2);
@@ -3109,6 +3125,9 @@ function step(
     g.activity ??= {};
     const study=g.civic?.research===j.id?1.5:1;
     g.activity[j.id] = (g.activity[j.id] || 0) + activeWorkerTime*study*(1+.5*level(g,'school'));
+    // The observation period depends on elapsed farming time, not crew size.
+    if(j.id==='farmer'&&activeWorkerTime>0&&knows(g,'astronomy')&&!knows(g,'calendar'))
+      g.activity.seasonWatch=Math.min(calendarSeconds,(g.activity.seasonWatch||0)+dt);
     const team=teamSize[j.id];
     if(team&&workers>=team){
       const k=j.id+'Team';
