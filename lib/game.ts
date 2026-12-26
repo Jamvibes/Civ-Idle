@@ -49,6 +49,7 @@ export type Game = {
   exploration?: { gatherer: number; hunter: number };
   settings?: {
     showHuntingGuide: boolean;
+    subsistence?: boolean;
     autoGrowth?: boolean;
     showSettlementNeeds?: boolean;
   };
@@ -835,8 +836,9 @@ function tradeStep(g:Game,dt:number,report?:Record<string,Flow>){
     const c:Camp|undefined=g.camps[d.id];
     if(!c)continue;
     const {output,limit,plan,demand,supply}=campRates(c,d,g,dt);
-    const food=c.people*.15;
-    const fed=c.product==='food'||!food?1:Math.min(1,g.stock.food/(food*dt),limit/food);
+    const food=c.people*ration(g);
+    // Packed rations take the same route capacity per person in both modes.
+    const fed=c.product==='food'||!food?1:Math.min(1,g.stock.food/(food*dt),limit/(c.people*.15));
     if(c.product!=='food')g.stock.food=Math.max(0,g.stock.food-food*dt*fed);
     const k=c.product;
     const made=output*fed;
@@ -2398,6 +2400,7 @@ function validPolicy(g:Game){
 
 export const initialState = (): Game => ({
   version: 1,
+  settings:{showHuntingGuide:true,subsistence:true},
   discoveries: [],
   construction:{},
   geography:2,
@@ -2482,7 +2485,8 @@ export function validSave(value: unknown): value is Game {
         count(g.exploration.hunter))) &&
     (g.settings === undefined ||
       (g.settings !== null &&
-        typeof g.settings.showHuntingGuide === 'boolean')) &&
+        typeof g.settings.showHuntingGuide === 'boolean' &&
+        (g.settings.subsistence === undefined || typeof g.settings.subsistence === 'boolean'))) &&
     (g.produced === undefined ||
       (!!g.produced &&
         typeof g.produced === 'object' &&
@@ -2562,11 +2566,15 @@ export function workerCost(g:Game){
   const farming=knows(g,'agriculture');
   return Math.min(farming?150:300,Math.ceil(94+(g.population-15)*(farming?1.6:6)));
 }
+// Saves from before the subsistence update retain their original food budget.
+export function ration(g:Game){return g.settings?.subsistence ? .8 : .15}
 export function growthShortfall(g:Game){
   const city=knows(g,'city');
   if(!city&&g.population<30)return 0;
-  const buffer=city?Math.max(1,g.population*.03):.15;
-  return Math.max(0,growthBatch(g)*.15+buffer-foodBalance(g.paused?{...g,paused:false}:g,false));
+  const buffer=city?Math.max(1,g.population*ration(g)*.2):.15;
+  // Check the larger village, including longer trips and newly opened plots.
+  const next={...g,paused:false,population:g.population+growthBatch(g)};
+  return Math.max(0,buffer-foodBalance(next,false));
 }
 export const buildingCost = (
   g: Game,
@@ -2662,7 +2670,7 @@ const habitats: Record<string, [string, number, number]> = {
 export function environment(g: Game, id: string) {
   const workers = g.workers[id] || 0;
   if (id === 'farmer') {
-    const plots = (built(g,'aqueduct')?16:0)+(g.fields?fieldMix(g).plots:0)+Math.floor(districtSize(g)/100) + 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
+    const plots = (g.settings?.subsistence?Math.floor(g.population/3):0)+(built(g,'aqueduct')?16:0)+(g.fields?fieldMix(g).plots:0)+Math.floor(districtSize(g)/100) + 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
       (knows(g,'irrigation') ? 6 + (found(g,'rice') ? 2 : 0) : 0) +
       (knows(g,'surplus') ? 6 : 0);
     return {name:'Fertile plots', limit:plots, recovery:0,
@@ -2752,6 +2760,16 @@ export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   }
   if(id==='knapper'&&built(g,'quarry'))entries.push(['Quarry',level(g,'quarry')*.5]);
   if(id==='burner'&&built(g,'workshop'))entries.push(['Workshop',level(g,'workshop')*.5]);
+  // Processing the additional harvest takes hand labour. Machinery bypasses it.
+  if(resource==='food'&&g.settings?.subsistence){
+    const extra=bonusSum(entries)-(method?.extra||0);
+    if(extra>1e-9)entries.push(['Hand processing',-.55*extra]);
+    // A growing village pushes wild food sources farther from home.
+    if(Object.hasOwn(habitats,id)&&g.population>15){
+      const travel=Math.min(.35,(g.population-15)*.01);
+      entries.push(['Travel to wild food',-travel*(1+bonusSum(entries))]);
+    }
+  }
   return entries;
 }
 const bonusSum = (entries:[string,number][]) =>
@@ -2953,7 +2971,7 @@ export function foodBalance(g: Game, cooking = true) {
   const cookingBonus = cooking ? heatSupply(g).bonus : 0;
   const bonus = 1 + clothingBonus(g);
   const herd = herdActivity(g);
-  let rate = -g.population * 0.15 + herd.output - herd.feed;
+  let rate = -g.population * ration(g) + herd.output - herd.feed;
   if(g.camps)for(const d of atlas(g)){
     const c:Camp|undefined=g.camps[d.id];
     if(c?.product==='food'){
@@ -2979,6 +2997,13 @@ export function foodBalance(g: Game, cooking = true) {
     rate-=foodShare(g,'farmer')*(amount-supplied)*farm.extra*.8*(environment(g,'farmer')?.factor??1);
   }
   return rate;
+}
+export function foodWorkforce(g:Game){
+  const workers=['hunter','gatherer','fisher','farmer','animalkeeper']
+    .reduce((sum,id)=>sum+(g.workers[id]||0),0);
+  const home=g.population-regionalPeople(g)-explorers(g);
+  const net=foodBalance(g.paused?{...g,paused:false}:g,false);
+  return {workers,home,share:home?Math.round(100*workers/home):0,net};
 }
 export function waitingForFood(g: Game, id: string) {
   return (
@@ -3067,7 +3092,7 @@ function step(
     tradeStep(g,dt);
   }
   const supplied=g.camps?Object.values(g.camps).reduce((n,c)=>n+(c.product==='food'?0:c.people),0):0;
-  g.stock.food = Math.max(0, g.stock.food - (g.population-supplied) * 0.15 * dt);
+  g.stock.food = Math.max(0, g.stock.food - (g.population-supplied) * ration(g) * dt);
   regenerate(g,dt,!!foodReady);
   // New finds affect the next tick, not workers later in this tick.
   for (const id of ['gatherer','hunter']) explore(g,id,(g.workers[id]||0)*dt);
@@ -3278,7 +3303,7 @@ export function visibleConcepts(g: Game): Set<string> {
 
 export function restartGame(g: Game): Game {
   const fresh = initialState();
-  if (g.settings) fresh.settings = { ...g.settings };
+  if (g.settings) fresh.settings = { ...fresh.settings, ...g.settings };
   return fresh;
 }
 

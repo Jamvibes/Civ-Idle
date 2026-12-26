@@ -2,7 +2,7 @@
 import LineArt from '@/components/line-art';
 import { useState } from 'react';
 import {
-  type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
+  ration,type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
   surveyRoutes,sendScouts,expeditions,recallScouts,returnTime,routeNeed,percentChange,localYield,seaLanes,seaAccess,luxuries,exportCost,idlePeople,explorers,regionalPeople,
   policy, built, spendable, localFinds,terrainProfile,regionalPlans,surveySpeed,identity,investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
   resources,compendium,campNames
@@ -166,7 +166,7 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
               {luxuries.includes(k)&&<small>Market · 1 buys {1/exportCost(k)} imports</small>}</div>)}
           {d.goods.some(k=>!specialties(g,d).includes(k))&&<small>Further deposits await new discoveries.</small>}
           {d.id==='coast'&&<p>{sea?'Your harbour opens the Overseas chart.':'Discover Sailing with canoes, cordage, writing and 50 lifetime cordage.'}</p>}
-          {!c?<><p>Move five idle residents here. One starts as a porter. Each resident still eats 0.15 food/s.</p>{build(d,'found')}</>:info&&<>
+          {!c?<><p>Move five idle residents here. One starts as a porter. Each resident still eats {ration(g)} food/s.</p>{build(d,'found')}</>:info&&<>
             <h4>{campNames[c.tier]} · {c.people} / {beds[c.tier]} residents</h4>
             <div className="atlas-recruit"><button disabled={!c.people} onClick={()=>update({people:c.people-1})}>−1</button>
               <button disabled={idle<1||c.people>=beds[c.tier]} onClick={()=>update({people:c.people+1})}>+1</button>

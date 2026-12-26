@@ -165,7 +165,7 @@ test('new villages produce no food until someone is assigned', () => {
   assert.equal(idle.produced.food, 0);
   assert.equal(idle.stock.food, 0);
   for (const job of ['gatherer', 'hunter']) {
-    const working = advance(assign(g, job, 1), 10);
+    const working = advance(assign(g, job, 5), 10);
     assert.ok(working.produced.food > 0);
     assert.ok(working.stock.food > g.stock.food);
   }
@@ -179,13 +179,13 @@ test('non-food jobs wait for positive food balance, regardless of stock', async 
   g.stock.food = 100;
   assert.equal(advance(g, 10).stock.wood, 0);
   g.stock.food = 0;
-  g.workers.hunter = 1;
+  g.workers.hunter = 4;
   assert.ok(foodBalance(g) > 0);
   const active = advance(g, 1);
   assert.equal(active.stock.wood, 0.5);
   assert.equal(active.population, 5);
-  g.population = 8;
-  g.workers = { hunter: 1, woodcutter: 1 };
+  g.population = 6;
+  g.workers = { hunter: 4, woodcutter: 1 };
   assert.ok(Math.abs(foodBalance(g)) < 1e-9);
   assert.equal(advance(g, 10).stock.wood, 0);
 });
@@ -299,7 +299,7 @@ test('fallen branches reveal wood before the collector; spending wood keeps it r
 
 test('automatic growth spends increasing thresholds, retains excess and leaves people unassigned', () => {
   const g = initialState();
-  g.stock.food = 66;
+  g.stock.food = 69.25;
   const next = advance(g, 1);
   assert.equal(next.population, 7);
   assert.ok(Math.abs(next.stock.food - 1.25) < 1e-8);
@@ -442,6 +442,7 @@ test('clay is found only after a river and pottery needs clay plus fire', async 
 test('pottery shares heat proportionally, stops without fuel and preserves clay', async () => {
   const { heatSupply } = await import('../lib/game.ts');
   const g = initialState();
+  delete g.settings; // Legacy one-hunter village with a fixed heat demand.
   g.tech = ['fire','pottery'];
   g.workers = { hunter: 1, potter: 2, hearthkeeper: 1 };
   g.stock.wood = 10; g.stock.clay = 10;
@@ -516,8 +517,8 @@ test('new and restarted games pause until the player assigns workers and resumes
   const { restartGame } = await import('../lib/game.ts');
   const fresh = pausedInitialState();
   assert.equal(fresh.paused, true);
-  const assigned = assign(fresh, 'gatherer', 2);
-  assert.equal(assigned.workers.gatherer, 2);
+  const assigned = assign(fresh, 'gatherer', 5);
+  assert.equal(assigned.workers.gatherer, 5);
   assert.deepEqual(advance(assigned, 600), assigned);
   const resumed = advance({ ...assigned, paused: false }, 1);
   assert.ok(resumed.stock.food > 0);
@@ -548,6 +549,7 @@ test('settlement needs respects capacity and no longer requests equipment', asyn
 
 test('raw hides require preparation before construction and older saves remain readable', () => {
   let g = initialState();
+  delete g.settings;
   delete g.stock.preparedhides;
   assert.ok(validSave(g));
   g.produced.hides = 3;
@@ -597,7 +599,7 @@ test('craft practice excludes blocked work and old discoveries stay unlocked', (
   g.workers = { hunter: 0, hideworker: 1 };
   g.stock.hides = 20;
   assert.equal(advance(g, 10).activity?.hideworker || 0, 0);
-  g.workers.gatherer = 2;
+  g.workers.gatherer = 5; g.population = 6;
   g.stock.hides = 0;
   assert.equal(advance(g, 10).activity?.hideworker || 0, 0);
   g.stock.hides = 0.2;
@@ -803,7 +805,7 @@ test('record keeping requires 25 people, tablets and a hall, then staffing is op
  assert.ok(!advance({...g,completed:[]},1).tech.includes('stewards'))
  const n=advance(g,1)
  assert.ok(n.tech.includes('stewards'))
- n.stock.food=320
+ n.stock.food=340
  assert.deepEqual(advance(n,1).workers,g.workers)
  n.preferred='gatherer'
  const later=advance(n,1)
@@ -1660,4 +1662,43 @@ test('village traditions apply to existing shelters and spare bed targets',()=>{
  assert.equal(artGame.housing(g),20)
  const next=artGame.setBuildRule(g,'shelters',{weight:2,mode:'spare',target:6})
  assert.equal(artGame.buildRows(next).find(r=>r.id==='shelters').limit,200)
+})
+
+test('four food workers can support one specialist at the start, three cannot',()=>{
+ const g=initialState()
+ assert.equal(artGame.ration(g),.8)
+ g.workers={hunter:3,woodcutter:1}
+ assert.ok(artGame.foodBalance(g)<0)
+ assert.equal(advance(g,1).stock.wood,0)
+ g.workers={hunter:2,gatherer:2,woodcutter:1}
+ const team=artGame.foodWorkforce(g)
+ assert.equal(team.share,80)
+ assert.ok(Math.abs(team.net-.4)<1e-8)
+ const after=advance(g,1)
+ assert.ok(Math.abs(after.stock.food-team.net)<1e-8)
+ assert.ok(after.stock.wood>0)
+ delete g.settings.subsistence
+ assert.equal(artGame.ration(g),.15)
+ assert.equal(artGame.ration(artGame.restartGame(g)),.8)
+})
+test('longer trips affect wild food only and growth checks the next population',()=>{
+ const g=initialState()
+ g.population=50;g.tech=['agriculture'];g.workers={hunter:2,farmer:1}
+ assert.ok(Math.abs(artGame.foodBalance(g)-(2*1.2*.65+.8-40))<1e-8)
+ assert.equal(environment(g,'farmer').limit,20)
+ g.population=30;g.workers={gatherer:30}
+ assert.ok(artGame.foodBalance(g)>1)
+ assert.ok(artGame.growthShortfall(g)<1e-8)
+ g.workers={gatherer:29}
+ assert.ok(artGame.growthShortfall(g)>0)
+})
+test('subsistence farms can cross fifty residents and offline growth matches live play',()=>{
+ const g=initialState()
+ g.population=50;g.shelters=14;g.stock.food=150
+ g.tech=['agriculture','community','sheltermaking','selection','sickles','plough','surplus','irrigation']
+ g.workers={farmer:34}
+ const after=advance(g,60)
+ assert.ok(after.population>50)
+ assert.ok(validSave(after))
+ assert.deepEqual(after,advance(JSON.parse(JSON.stringify(advance(g,30))),30))
 })

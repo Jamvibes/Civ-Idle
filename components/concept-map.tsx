@@ -26,7 +26,7 @@ import {
   waitingForFood,
   assign,
   capacity,
-  workerCost, shelterBeds, shelterCapacity, spendable, growthShortfall,
+  ration, foodWorkforce, workerCost, shelterBeds, shelterCapacity, spendable, growthShortfall,
   heatSupply,
   industryNodes,
   productionDetails,
@@ -95,6 +95,7 @@ export default function ConceptMap({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const needs = ready ? settlementNeeds(game) : [];
+  const foodTeam=selected==='population'||selected==='food'?foodWorkforce(game):null;
   const showNeeds = game.settings?.showSettlementNeeds !== false;
   const showSidebar = selected !== null || showHuntingGuide;
   const [zoom, setZoom] = useState(1);
@@ -300,7 +301,7 @@ export default function ConceptMap({
   edges.push({
     from: 'food',
     to: 'population',
-    label: `${number(game.population * 0.15)} food/s upkeep · ${number(workerCost(game))} food for ${number(growthBatch(game))} new residents`,
+    label: `${number(game.population * ration(game))} food/s upkeep · ${number(workerCost(game))} food for ${number(growthBatch(game))} new residents`,
     kind: 'input',
   });
   if (visible.has('potter'))
@@ -738,6 +739,7 @@ export default function ConceptMap({
                   <h3>Choose a first job.</h3>
                   <p>
                     Assign people with the slider. Hunters bring back hides. Gatherers find grain and wood. Both supply food.
+                    {game.settings?.subsistence&&' Start with two hunters and two gatherers. A fifth food worker speeds up growth.'}
                   </p>
                   <button onClick={() => locate('hunter')}>
                     <LineArt id="hunter" size={23}/> Hunter <ArrowRight size={17} />
@@ -784,9 +786,18 @@ export default function ConceptMap({
                       ? `${number(game.stock[selected])} stored / ${number(capacity(game, selected))} capacity.`
                       : 'Food sustains the village and welcomes new settlers. Assign idle people to the work your village needs.')}
                 </p>
+                {foodTeam&&<section className="connection-group">
+                  <h4>Feeding the settlement</h4>
+                  <p>{foodTeam.workers} of {foodTeam.home} people at home work on food ({foodTeam.share}%). Each resident eats {ration(game)} food/s.</p>
+                  <p>{number(Math.abs(foodTeam.net))} food/s {foodTeam.net<0?'shortfall':'surplus'} before cooking.
+                    {foodTeam.net<=1e-9?' Assign more food workers to keep other jobs running.':''}</p>
+                  {game.settings?.subsistence&&<p>Hand processing uses 55% of extra harvest from manual bonuses. Powered methods keep their full bonus.</p>}
+                  {game.settings?.subsistence&&<p>Above 15 residents, longer trips reduce wild food by 1% per additional person, up to 35%. Farm harvests are unaffected.</p>}
+                  {game.settings?.subsistence&&game.tech.includes('agriculture')&&<p>Every three residents add one fertile plot.</p>}
+                </section>}
                 {selected==='population'&&<section className="connection-group">
                   <h4>Population growth</h4>
-                  <p>{game.population} of {housing(game)} places filled · {number(game.population*.15)} food/s upkeep</p>
+                  <p>{game.population} of {housing(game)} places filled · {number(game.population*ration(game))} food/s upkeep</p>
                   <p>{number(spendable(game,'food'))} food above reserves · {number(workerCost(game))} needed for {growthBatch(game)===1?'one resident':number(growthBatch(game))+' residents'}</p>
                   <p>{game.tech.includes('agriculture')?'Agriculture caps the cost at 150 food per person.':'Discover Agriculture to lower the cost of growing a large settlement.'}</p>
                   {(game.population>=30||game.tech.includes('city'))&&<p>{game.tech.includes('city')?'Cities keep a food buffer of 20% of current upkeep or 1 food/s, whichever is larger.':'After feeding the next resident, keep 0.15 food/s spare before cooking.'}

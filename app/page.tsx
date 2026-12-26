@@ -42,7 +42,7 @@ import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
   type Directive, chronicle, monuments, workName, policy, enqueue, reorder, reserve, canReserve, spendable, tradeReport, identity, localFinds, currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
-  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthShortfall, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
+  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, ration, foodBalance, growthShortfall, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
   jobs,
@@ -424,6 +424,14 @@ export default function Home() {
               disabled={!ready}
               onCheckedChange={setHuntingGuide}
             />
+          </div>
+          <div className="guide-setting">
+            <div>
+              <label htmlFor="subsistence">Subsistence economy</label>
+              <p>Residents eat 0.8 food/s instead of 0.15. Hand processing reduces extra harvests. Switching on may pause other jobs until you assign more food workers.</p>
+            </div>
+            <Switch id="subsistence" checked={!!game.settings?.subsistence} disabled={!ready}
+              onCheckedChange={(subsistence)=>setGame(g=>({...g,settings:{showHuntingGuide:true,...g.settings,subsistence}}))}/>
           </div>
           <div className="guide-setting">
             <div>
@@ -809,7 +817,7 @@ export default function Home() {
             <div className="help">
               <strong>Build a civilization, one connection at a time.</strong>
               <p>
-                Assign gatherers and hunters for food. Every resident eats 0.15 food/s.
+                Assign gatherers and hunters for food. Every resident eats {ration(game)} food/s.
                 Agriculture caps the cost of welcoming a new resident at 150 food.
                 From 30 residents, villages need enough production before cooking to feed
                 the next person and keep 0.15 food/s spare. Chartered cities keep a larger buffer.

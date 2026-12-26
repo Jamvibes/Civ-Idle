@@ -1,4 +1,4 @@
-import {farmPriority,stockList,sendScouts,invest,configureCamp,regionalPeople,idlePeople,advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
+import {foodBalance,environment,farmPriority,stockList,sendScouts,invest,configureCamp,regionalPeople,idlePeople,advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
 import {pathToFileURL} from 'node:url'
 
 export function campaign(seed,expand=false,upgrade=false,specialise=false){
@@ -9,6 +9,18 @@ export function campaign(seed,expand=false,upgrade=false,specialise=false){
   if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
   g=advance(g,10)
   const seen=visibleConcepts(g)
+  // Keep a production surplus as new specialists and settlers arrive.
+  const surplus=!g.workers.builder ? .35 :
+    g.tech.includes('city') ? 2+g.population*.23 : 1+g.population*.07
+  // Bound the simulation's farm crew once the economy can fund all projects.
+  while((g.workers.farmer||0)<250 && idlePeople(g)>0 && foodBalance(g,false)<surplus){
+    const role=['fisher','hunter','gatherer','farmer'].find(id=>
+      seen.has(id)&&(id==='farmer'||(g.workers[id]||0)<environment(g,id).limit))
+    if(!role)break
+    const next=assign(g,role,1)
+    if(next===g)break
+    g=next
+  }
   const targets={builder:8,hunter:3,farmer:10,scribe:3,claydigger:2,miner:6,burner:4,woodcutter:expand?10:7,scholar:2,smith:4,steelworker:4,smelter:2,collier:6,carter:4,generator:upgrade?8:5,technician:3,programmer:3,wright:3,chemist:4,pilot:4}
   for(const id of ['woodcutter','knapper','hideworker','builder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','hunter','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer','chemist','pilot']){
    const goal=g.tech.includes('city')?(targets[id]||1):expand&&id==='woodcutter'&&g.population>=25?3:1
@@ -41,7 +53,7 @@ export function campaign(seed,expand=false,upgrade=false,specialise=false){
       if(id==='ridge'&&g.tech.includes('prospecting')&&c.product!=='ore')g=configureCamp(g,id,{product:'ore'})
     }
   }
-  if(g.tech.includes('factory')&&!g.methods?.farmer)g=chooseMethod(g,'farmer','tractors')
+  if(g.tech.includes('factory')&&!g.methods?.farmer&&g.workers.farmer<=10)g=chooseMethod(g,'farmer','tractors')
   if(upgrade){
     for(const [role,id] of Object.entries({
       woodcutter:g.tech.includes('mills')?'sawmill':'skids',
