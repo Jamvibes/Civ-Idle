@@ -1,7 +1,7 @@
 import {sendScouts,invest,configureCamp,regionalPeople,idlePeople,advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
 import {pathToFileURL} from 'node:url'
 
-export function campaign(seed,expand=false){
+export function campaign(seed,expand=false,upgrade=false){
  let g=initialState();g.paused=false;g.randomSeed=seed;g.worldSeed=seed;g.workers={hunter:2,gatherer:3}
  const times={}
  for(let t=10;t<=60000;t+=10){
@@ -9,7 +9,7 @@ export function campaign(seed,expand=false){
   if(!g.work&&availableWorks(g).length)g=chooseWork(g,availableWorks(g)[0].id)
   g=advance(g,10)
   const seen=visibleConcepts(g)
-  const targets={builder:8,hunter:3,farmer:10,scribe:3,claydigger:2,miner:6,burner:4,woodcutter:expand?10:7,scholar:2,smith:4,steelworker:4,smelter:2,collier:6,carter:4,generator:5,technician:3,programmer:3,wright:3,chemist:4,pilot:4}
+  const targets={builder:8,hunter:3,farmer:10,scribe:3,claydigger:2,miner:6,burner:4,woodcutter:expand?10:7,scholar:2,smith:4,steelworker:4,smelter:2,collier:6,carter:4,generator:upgrade?8:5,technician:3,programmer:3,wright:3,chemist:4,pilot:4}
   for(const id of ['woodcutter','knapper','hideworker','builder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','hunter','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer','chemist','pilot']){
    const goal=g.tech.includes('city')?(targets[id]||1):expand&&id==='woodcutter'&&g.population>=25?3:1
    if(id==='builder'&&seen.has(id)&&g.tech.includes('agriculture')&&(g.workers.builder||0)<3)g=assign(g,id,1)
@@ -42,6 +42,12 @@ export function campaign(seed,expand=false){
     }
   }
   if(g.tech.includes('factory')&&!g.methods?.farmer)g=chooseMethod(g,'farmer','tractors')
+  if(upgrade){
+    for(const [role,id] of Object.entries({
+      woodcutter:g.tech.includes('mills')?'sawmill':'skids',
+      founder:'moulds',scribe:'stamps',steelworker:'furnace',technician:'assembly',
+    }))if(!g.methods?.[role]||g.methods[role]!==id)g=chooseMethod(g,role,id)
+  }
   if(g.mars&&!g.mars.crew.solar){
    for(const [task,n] of Object.entries({solar:17,ice:18,oxygen:17,crops:21,science:10,construction:5}))g.mars=changeCrew(g.mars,task,n)
   }
@@ -54,7 +60,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  console.log(technologies.length,'discoveries. Times in simulated seconds.')
  for(let seed=1;seed<=8;seed++){
   const expand=process.argv.includes('--world')
-  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0,expand)
+  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0,expand,process.argv.includes('--upgrade'))
   console.log(seed,times,g.population,regionalPeople(g),validSave(g))
   if((expand&&(!times.firstCamp||!times.ocean))||!times.stars||!validSave(g)||g.tech.length!==technologies.length)process.exitCode=1
  }

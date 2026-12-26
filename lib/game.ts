@@ -1548,7 +1548,7 @@ const chapters: Chapter[] = [
        tech:'writing',input:{clay:.12},rate:.1,x:1640,y:650,vertical:true},
     ],
     ideas:[
-      {id:'tinwashing',name:'Tin-bearing sands',requires:['chisels','irrigation'],activity:{miner:1200},
+      {id:'tinwashing',name:'Tin-bearing sands',requires:['chisels','irrigation'],activity:{miner:900},
        milestones:{copper:100},description:'Tin washers recover heavy minerals from the river. Combine tin with copper to explore alloys.'},
       {id:'casting',name:'Bronze casting',requires:['tinwashing'],milestones:{tin:25,copper:120},
        description:'Cast bronze from tin and copper with charcoal. Bronze is needed for civic construction.'},
@@ -1594,7 +1594,7 @@ const chapters: Chapter[] = [
       {material:'parts',label:'Machine parts',symbol:'⚙',color:'#adc49a',role:'wright',name:'Millwright',tech:'mills',input:{iron:.08,wood:.14},rate:.12,x:1900,y:760},
     ],
     ideas:[
-      {id:'mills',name:'Water mills',requires:['engineering'],project:'mill',milestones:{},description:'Millwrights make machine parts. Water power gives farmers +100% base harvest.'},
+      {id:'mills',name:'Water mills',requires:['engineering'],project:'mill',milestones:{},description:'Millwrights make machine parts. Water power gives farmers +100% base harvest and woodcutters +20% base timber.'},
       {id:'bureaucracy',name:'Bureaucracy',requires:['mills'],milestones:{parts:120,learning:240},description:'Use a percentage of the population as a staffing target.'},
       {id:'printing',name:'Printing',requires:['bureaucracy'],milestones:{parts:240,tablets:500},description:'Printed works give scholars +100% base output.'},
     ],
@@ -1608,7 +1608,7 @@ const chapters: Chapter[] = [
     ideas:[
       {id:'coalfields',name:'Coalfields',requires:['printing'],milestones:{learning:600},description:'Transport coal to the city to power foundries and generators.'},
       {id:'steam',name:'Steam engines',requires:['coalfields'],project:'engines',milestones:{coal:400},description:'Steam works convert coal and iron into steel. Carters gain +100% base freight output.'},
-      {id:'factory',name:'Mass production',requires:['steam'],activity:{steelworkerTeam:240},milestones:{steel:160},description:'Two steelworkers together standardise production. Millwrights gain +200% base output.'},
+      {id:'factory',name:'Mass production',requires:['steam'],activity:{steelworkerTeam:240},milestones:{steel:160},description:'Two steelworkers together standardise production. Millwrights gain +200% base output and steelworkers gain +20%.'},
     ],
   },
   {
@@ -1903,20 +1903,40 @@ export function crewPreview(g:Game){
   return step(n,1)?.rows??buildRows(g);
 }
 export const methods:{id:string;role:string;name:string;requires:string;input:Record<string,number>;extra:number}[]=[
+  {id:'terraces',role:'farmer',name:'Terrace farming',requires:'irrigation',input:{stone:.08},extra:.8},
+  {id:'millFarm',role:'farmer',name:'Waterwheel irrigation',requires:'mills',input:{parts:.008},extra:3},
   {id:'steamPlough',role:'farmer',name:'Steam ploughs',requires:'steam',input:{coal:.03},extra:12},
   {id:'tractors',role:'farmer',name:'Tractors',requires:'factory',input:{parts:.012,coal:.04},extra:35},
   {id:'hydro',role:'farmer',name:'Hydroponics',requires:'computing',input:{energy:.25},extra:90},
   {id:'robots',role:'farmer',name:'Autonomous farms',requires:'ai',input:{energy:.45,compute:.01},extra:245},
+  {id:'skids',role:'woodcutter',name:'Log skidding',requires:'cordage',input:{cord:.035},extra:.45},
+  {id:'sawmill',role:'woodcutter',name:'Water-powered saws',requires:'mills',input:{iron:.018},extra:1.25},
+  {id:'logging',role:'woodcutter',name:'Mechanical logging',requires:'factory',input:{parts:.02,coal:.06},extra:3},
+  {id:'wedges',role:'knapper',name:'Wedge splitting',requires:'chisels',input:{copper:.012},extra:.85},
+  {id:'shoring',role:'miner',name:'Timber shafts',requires:'deepMining',input:{wood:.055},extra:1},
+  {id:'drills',role:'miner',name:'Powered drills',requires:'electricity',input:{energy:.16,parts:.018},extra:3},
+  {id:'moulds',role:'founder',name:'Clay mould casting',requires:'bronzeBlades',input:{copper:.135,tin:.045,charcoal:.05,clay:.09},extra:.75},
+  {id:'stamps',role:'scribe',name:'Stamped tablets',requires:'stewards',input:{clay:.18,bronze:.008},extra:1},
+  {id:'press',role:'scribe',name:'Mechanical presses',requires:'printing',input:{clay:.32,parts:.02},extra:3},
+  {id:'coke',role:'smith',name:'Coke blast furnaces',requires:'coalfields',input:{ore:.4,coal:.18},extra:.65},
+  {id:'furnace',role:'steelworker',name:'Electric arc furnaces',requires:'electricity',input:{iron:.12,energy:.28,freight:.065},extra:.9},
+  {id:'assembly',role:'technician',name:'Automated assembly',requires:'computing',input:{energy:.55,copper:.1,parts:.08,steel:.025},extra:1},
   {id:'solar',role:'generator',name:'Solar arrays',requires:'batteries',input:{parts:.018},extra:0.5},
   {id:'fission',role:'generator',name:'Nuclear reactors',requires:'ai',input:{steel:.04,freight:.08},extra:5},
   {id:'electric',role:'smith',name:'Electric furnaces',requires:'electricity',input:{ore:.45,energy:.2},extra:1.5},
   {id:'rail',role:'carter',name:'Rail freight',requires:'steam',input:{coal:.12},extra:4},
 ];
+export function methodUnlocks(tech:string){
+  return methods.filter(m=>m.requires===tech)
+    .map(m=>jobs.find(j=>j.id===m.role)!.name+' · '+m.name);
+}
+
 export function methodFor(g:Game,role:string){
   const id=g.methods?.[role];
   return id?methods.find(m=>m.id===id&&m.role===role&&g.tech.includes(m.requires)):undefined;
 }
 export function chooseMethod(g:Game,role:string,id:string){
+  if((g.methods?.[role]||'')===id)return g;
   const next={...g.methods};
   if(!id)delete next[role];
   else if(methods.some(m=>m.role===role&&m.id===id&&g.tech.includes(m.requires)))next[role]=id;
@@ -2469,6 +2489,8 @@ export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   if(id==='miner')add('deepMining',1);
   if(id==='farmer'){add('rotation',.5);add('mills',1)}
   if(id==='scholar')add('printing',1);
+  if(id==='woodcutter')add('mills',.2);
+  if(id==='steelworker')add('factory',.2);
   if(id==='wright')add('factory',2);
   if(id==='carter'){
     add('steam',1);
@@ -2511,6 +2533,21 @@ export function productionDetails(g:Game,id:string) {
     return {key,base,bonuses,perWorker,clothing,cooking,
       total:actual[id+'/'+key]||0};
   });
+}
+
+// Compare recipes at full supply using the same base bonuses and conditions as production.
+export function methodOptions(g:Game,job:Job,detail:ReturnType<typeof productionDetails>[number]){
+  const choices=methods.filter(m=>m.role===job.id&&g.tech.includes(m.requires));
+  if(!choices.length)return [];
+  const active=methodFor(g,job.id);
+  const effort=(1+detail.clothing)*(1+detail.cooking);
+  const unit=detail.base*effort*(environment(g,job.id)?.factor??1);
+  const standard=detail.perWorker-unit*(active?.extra??0);
+  return [{id:'',name:'Standard',input:job.input,extra:0},...choices].map(m=>({
+    id:m.id,name:m.name,extra:m.extra,selected:m.id===(active?.id??''),
+    output:standard+unit*m.extra,
+    costs:Object.entries(m.input).map(([key,v])=>({key,rate:v*effort})),
+  }));
 }
 
 export function heatSupply(g: Game, dt = 1) {
@@ -2664,7 +2701,8 @@ function step(
     for (const [k, v] of Object.entries(inputs))
       fraction = Math.min(fraction, (g.stock[k] || 0) / (v * amount));
     if (fraction < 0.999) blocked?.push(j.id);
-    const handWork=j.id==='farmer'?amount*(1-Math.max(0,fraction)):0;
+    // Only professions with a free standard recipe can use unsupplied labour.
+    const handWork=fraction<1 && !Object.keys(j.input).length ? amount*(1-Math.max(0,fraction)):0;
     amount *= Math.max(0, fraction);
     const activeWorkerTime =
       (amount+handWork) / (bonus * (j.group === 'food' ? 1 + heat.bonus : 1));
@@ -2962,6 +3000,10 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
           ? 'Animal keepers need an enclosure before establishing a herd.'
           : 'Animal keepers need stored food to tend the herd.',
       );
+      continue;
+    }
+    if(methodFor(g,job.id)&&!Object.keys(job.input).length){
+      add(job.id, job.name+' · Short on supplies for '+methodFor(g,job.id)!.name+'. Remaining workers use the standard method.');
       continue;
     }
     const materials = Object.keys(jobInputs(g, job.id)).filter((k) =>

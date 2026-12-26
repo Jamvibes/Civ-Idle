@@ -1380,3 +1380,47 @@ test('relative changes show signed percentages with a neutral zero', () => {
   assert.equal(percentChange(1 / 3), '+33.33%');
   assert.equal(percentChange(35), '+3,500%');
 });
+
+import {methods,methodOptions,methodUnlocks,jobInputs} from '../lib/game.ts'
+test('all production methods match their preview, unlock, save and restore standard inputs',()=>{
+  for(const m of methods){
+    const job=jobs.find(j=>j.id===m.role)
+    let g=stable()
+    g.workers={hunter:2,[m.role]:1}
+    g.tech=technologies.map(t=>t.id).filter(id=>id!==m.requires&&id!=='turbines')
+    assert.equal(chooseMethod(g,m.role,m.id),g)
+    g.tech.push(m.requires)
+    for(const k of Object.keys(m.input))g.stock[k]=10
+    const preview=()=>methodOptions(g,job,productionDetails(g,m.role)[0])
+    const option=preview().find(o=>o.id===m.id)
+    assert.ok(methodUnlocks(m.requires).some(label=>label.includes(m.name)))
+    g=chooseMethod(g,m.role,m.id)
+    assert.equal(chooseMethod(g,m.role,m.id),g)
+    assert.ok(validSave(JSON.parse(JSON.stringify(g))),m.id)
+    assert.deepEqual(jobInputs(g,m.role),m.input)
+    const actual=productionDetails(g,m.role)[0]
+    assert.ok(Math.abs(option.output-actual.total)<1e-8,m.id)
+    const next=advance(g,1)
+    for(const c of option.costs)assert.ok(Math.abs(10-next.stock[c.key]-c.rate)<1e-8,m.id+' '+c.key)
+    assert.deepEqual(jobInputs(chooseMethod(g,m.role,''),m.role),job.input)
+  }
+})
+test('short supplies split gathering between upgraded and standard work without lost practice',()=>{
+  const g=stable()
+  g.tech=['cordage']
+  g.workers={hunter:2,woodcutter:2}
+  g.stock.cord=.035
+  const n=advance(chooseMethod(g,'woodcutter','skids'),1)
+  assert.equal(n.stock.cord,0)
+  assert.ok(Math.abs(n.stock.wood-advance(g,1).stock.wood-.225)<1e-8)
+  assert.equal(n.activity.woodcutter,2)
+})
+test('electric steelmaking stops without energy and resumes on the standard recipe',()=>{
+  let g=stable()
+  g.tech=['steam','electricity']
+  g.workers={hunter:2,steelworker:1}
+  Object.assign(g.stock,{coal:1,iron:1,freight:1})
+  g=chooseMethod(g,'steelworker','furnace')
+  assert.equal(advance(g,1).stock.steel,0)
+  assert.ok(advance(chooseMethod(g,'steelworker',''),1).stock.steel>0)
+})

@@ -1878,3 +1878,12 @@ progress::-webkit-progress-value {background-color:#83c8b3}
 .build-goal input {width:33%;padding-left:6px}
 .open-works {padding:8px 12px}
 @media(pointer:coarse){.build-priorities button,.build-goal input,.build-goal select{min-height:44px}}
+
+.policy.method-options {align-items:stretch;min-width:0}
+.policy.method-options button {
+  display:grid;gap:4px;text-align:left;white-space:normal;overflow-wrap:anywhere;
+  padding:10px 12px;line-height:1.4;cursor:pointer;
+}
+.policy.method-options button[aria-pressed=true] {background:#142f30;border-color:#98bf91}
+.method-options button span:first-child {font-weight:600}
+.method-options small {font-size:12px;color:#bacad5;line-height:1.45}

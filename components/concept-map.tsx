@@ -22,7 +22,7 @@ import {
   resources,
   technologies,
   unlocked,
-  idlePeople, visibleConcepts, teamSize, setOrder, methods, chooseMethod, methodFor, growthBatch,
+  idlePeople, visibleConcepts, teamSize, setOrder, methodOptions, chooseMethod, methodFor, growthBatch,
   waitingForFood,
   assign,
   capacity,
@@ -226,7 +226,8 @@ export default function ConceptMap({
   const order=game.orders?.[job?.id||'']||{count:0};
   const product=job?Object.keys(job.output)[0]:'';
   const ingredient=job?Object.keys(jobInputs(game,job.id))[0]:'';
-  const choices=methods.filter(m=>m.role===job?.id&&game.tech.includes(m.requires));
+  const choices=job&&details[0]?methodOptions(game,job,details[0]):[];
+  const recipe=choices.find(m=>m.selected);
   const availableJobs = jobs.filter((j) => visible.has(j.id));
   const matches = (id: string) =>
     name(id).toLowerCase().includes(query.trim().toLowerCase()) &&
@@ -241,13 +242,13 @@ export default function ConceptMap({
     ...Object.entries(jobInputs(game, j.id)).map(([k, v]) => ({
       from: k,
       to: j.id,
-      label: `${number(v)}/s per worker`,
+      label: `${precise(j.id===job?.id?recipe?.costs.find(c=>c.key===k)?.rate??v:v)}/s per worker`,
       kind: 'input',
     })),
     ...Object.entries(j.output).map(([k, v]) => ({
       from: j.id,
       to: k,
-      label: `${number(v)}/s per worker`,
+      label: j.id===job?.id&&recipe?`${precise(recipe.output)}/s per worker`:`${precise(v)}/s base`,
       kind: 'output',
     })),
   ]);
@@ -704,7 +705,7 @@ export default function ConceptMap({
                             ? 'Waiting for food'
                             : j.id === 'potter'
                               ? 'Needs clay or heat'
-                              : 'Needs inputs'}
+                              : methodFor(game,j.id)&&!Object.keys(j.input).length?'Using standard':'Needs inputs'}
                         </span>
                       )}
                     </button>
@@ -839,7 +840,7 @@ export default function ConceptMap({
                       >
                         Release workers
                       </button>
-                      {blocked.includes(job.id) && (
+                      {blocked.includes(job.id) && !recipe && (
                         <p className="shortage-note">
                           {waitingForFood(game, job.id)
                             ? 'Waiting for a positive food rate after village upkeep and job inputs. Assign more food producers to activate this job.'
@@ -857,15 +858,23 @@ export default function ConceptMap({
                   {technologies.filter(t=>builderUpgrades[t.id]&&game.tech.includes(t.id)).map(t=>
                     <small key={t.id}>{t.name} {percentChange(builderUpgrades[t.id])}<br/></small>)}
                 </>}
-                {job&&choices.length>0&&<section className="policy">
+                {job&&recipe&&<section className="policy method-options" aria-label="Production method">
                   <strong>Production method</strong>
-                  <select aria-label="Production method" value={methodFor(game,job.id)?.id||''}
-                    onChange={e=>{const id=e.currentTarget.value;onChange(g=>chooseMethod(g,job.id,id))}}>
-                    <option value="">Standard</option>
-                    {choices.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
-                  </select>
-                  {choices.map(m=><small key={m.id}>{m.name} · {percentChange(m.extra)} of base · {Object.entries(m.input).map(([k,v])=>v+' '+name(k)).join(' + ')} per unit of work</small>)}
-                  <small>Replaces standard inputs and clears the input minimum. {job.id==='farmer'?'Farmers work by hand when supplies run short.':'Switch back to Standard at any time.'}</small>
+                  <small>Per worker per second at full supply, including current bonuses.</small>
+                  {choices.map(m=><button type="button" key={m.id} aria-pressed={m.selected} disabled={!ready}
+                    onClick={()=>onChange(g=>chooseMethod(g,job.id,m.id))}>
+                    <span>{m.name}{m.selected?' ✓':''}</span>
+                    <span className="out-color">{precise(m.output)} {name(product)}{m.extra?' · '+percentChange(m.extra)+' of base':''}</span>
+                    <small>{m.costs.length?'Uses '+m.costs.map(c=>precise(c.rate)+' '+name(c.key)).join(' + '):'No materials needed'}</small>
+                  </button>)}
+                  {!!game.workers[job.id]&&recipe.costs.length>0&&<>
+                    <strong>Crew demand per second</strong>
+                    <span>{recipe.costs.map(c=>precise(c.rate*game.workers[job.id])+' '+name(c.key)).join(' + ')}</span>
+                    {blocked.includes(job.id)&&<small className="in-color">{waitingForFood(game,job.id)?'Waiting for a food surplus.':
+                      Object.keys(job.input).length?'Supply shortage reduces output.':'Supply shortage · remaining work uses Standard.'}</small>}
+                  </>}
+                  <small>{!Object.keys(job.input).length?'Workers use Standard for any work they cannot supply. ':''}
+                    {order.minimum?'Switching resets the input minimum.':''}</small>
                 </section>}
                 {job && teamSize[job.id] && <p>Team practice · {teamSize[job.id]} or more working together · {Math.floor(game.activity?.[job.id+'Team']||0)} productive seconds</p>}
                 {job && game.tech.includes('census') && (

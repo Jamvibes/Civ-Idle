@@ -41,7 +41,7 @@ import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, percentChange, builderUpgrades, labourCost, workFraction,
+  currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
   developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
@@ -828,6 +828,7 @@ export default function Home() {
                           {done && ' ✓'}
                         </h3>
                         <p>{t.description}{builderUpgrades[t.id]?' Builder speed '+percentChange(builderUpgrades[t.id])+' of base.':''}</p>
+                        {methodUnlocks(t.id).map(label=><p key={label}>New method · {label}</p>)}
                         <small>
                           {[
                             ...t.requires.map(id=>technologies.find(x=>x.id===id)?.name),

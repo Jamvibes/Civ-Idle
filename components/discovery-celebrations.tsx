@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/toast';
 import {
   compendium,
-  technologies,
+  technologies, methodUnlocks,
   jobs,
   resources,
   visibleConcepts,
@@ -90,7 +90,7 @@ export default function DiscoveryCelebrations({
     for (const id of added) {
       const tech = technologies.find((t) => t.id === id);
       if (tech)
-        queue.current.push({ title: tech.name, description: tech.description });
+        queue.current.push({ title: tech.name, description: [tech.description,...methodUnlocks(id).map(label=>'New method · '+label)].join(' ') });
     }
     const oldVisible = visibleConcepts(old);
     const currentVisible = visibleConcepts(game);
