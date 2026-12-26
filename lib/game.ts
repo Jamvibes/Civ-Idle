@@ -1,5 +1,7 @@
 export type Expedition = {id:string;left:number;team?:number};
 export type Game = {
+  civic?:Civic;
+  history?:Record<string,number>;
   worldSeed?:number;
   geography?:2;
   returns?:Record<string,{good:string;amount:number}>;
@@ -701,7 +703,7 @@ export function haulage(g:Game,c:Camp,d:District){
 }
 export function surveySpeed(g:Game,d:District){
   if(d.sea)return knows(g,'navigation')?1.25:1;
-  return knows(g,'saddles')&&g.herd?.other?.horses&&herdActivity(g.paused?{...g,paused:false}:g).working('horses')>=1?1.5:1;
+  return (built(g,'circle')?.25:0)+(knows(g,'saddles')&&g.herd?.other?.horses&&herdActivity(g.paused?{...g,paused:false}:g).working('horses')>=1?1.5:1);
 }
 export function identity(g:Game){
   const a=g.activity||{};
@@ -772,6 +774,7 @@ export function invest(g:Game,id:string,action:Investment):Game{
     if(action==='expand')c.tier++;
     else c.road=action==='rail'?4:action==='canal'?3:c.road+1;
   }
+  if(action==='found'||action==='expand')(n.history??={})['camp/'+id+'/'+n.camps![id].tier]=g.time;
   return n;
 }
 export function configureCamp(g:Game,id:string,patch:Partial<Pick<Camp,'plan'|'people'|'porters'|'product'|'automatic'|'relay'>>):Game{
@@ -805,20 +808,21 @@ export function campRates(c:Camp,d:District,g?:Game,dt=1){
   const plan=g&&c.plan?regionalPlans(g,d,c.product).find(p=>p.id===c.plan):undefined;
   const ready=!g||c.plan!=='ranch'||(c.product==='fibres'?!!g.herd?.other?.sheep:headCount(g)>=2);
   const demand=plan&&ready?plan.cost*c.people:0;
-  const supply=g&&demand?Math.min(1,(g.stock[plan!.supply]||0)/(demand*dt)):0;
+  const supply=g&&demand?Math.min(1,spendable(g,plan!.supply)/(demand*dt)):0;
   const premium=plan?plan.bonus*supply:0;
   const craft=crafts[c.product];
   const rate=(1+premium)*yields[craft?.raw||c.product]*localYield(d,c.product)/100*(craft?.ratio??1)*(1+.25*c.tier);
+  const baseHaul=.45+(g&&built(g,'grandCanal')&&d.water&&!d.sea?4:0);
   const route=(1+transport.bonus)*[1.8,4,9,16,48][c.road]/(1+.35*(d.distance-1));
   // Compare both integers around the intersection of output and haulage.
   let porters=c.porters;
   if(c.automatic){
-    const low=Math.max(0,Math.floor((rate*c.people-.45)/(rate+route)));
-    const shipped=(n:number)=>Math.min(rate*(c.people-n),.45+n*route);
+    const low=Math.max(0,Math.floor((rate*c.people-baseHaul)/(rate+route)));
+    const shipped=(n:number)=>Math.min(rate*(c.people-n),baseHaul+n*route);
     porters=low<c.people&&shipped(low+1)>shipped(low)?low+1:low;
   }
   const output=(c.people-porters)*rate;
-  const limit=c.people ? .45+porters*route:0;
+  const limit=c.people ? baseHaul+porters*route:0;
   return {porters,output,limit,rate,transport,plan,ready,demand,supply,premium};
 }
 export type Flow={output:number;limit:number;sent:number;via:number;food:number;fed:number;good:string;waiting:boolean};
@@ -889,8 +893,9 @@ export function surveyRoutes(g:Game){
 }
 export function sendScouts(g:Game,id:string,team=2):Game{
   const route=surveyRoutes(g).find(r=>r.id===id);
-  if(!route||!Number.isInteger(team)||team<2||team>6||idlePeople(g)<team||g.stock.food<route.food)return g;
-  return {...g,stock:{...g.stock,food:g.stock.food-route.food},trip:undefined,
+  if(!route||!Number.isInteger(team)||team<2||team>6||idlePeople(g)<team||spendable(g,'food')<route.food)return g;
+  const civic=g.civic?.surveys?.some(t=>t.id===id)?{...g.civic,surveys:g.civic.surveys.filter(t=>t.id!==id)}:g.civic;
+  return {...g,...(civic?{civic}:{}),stock:{...g.stock,food:g.stock.food-route.food},trip:undefined,
     trips:[...expeditions(g),{id,left:route.seconds,team}]};
 }
 export function recallScouts(g:Game,id:string):Game{
@@ -913,6 +918,7 @@ function surveyStep(g:Game,dt:number){
     g.discoveries??=[];
     for(const id of [route.find,...localFinds(route)])if(!g.discoveries.includes(id))g.discoveries.push(id);
     if(route.sea){g.activity??={};g.activity.seafaring=(g.activity.seafaring||0)+route.seconds*2}
+    (g.history??={})['land/'+route.id]=g.time+dt;
     (g.surveyed??=[]).push(route.id);
     return false;
   });
@@ -1798,7 +1804,7 @@ export const works:Work[]=[
   {id:'dam',name:'Hydroelectric dam',requires:'electricity',cost:{steel:260,stone:900,parts:300},effect:'Supply renewable power after generating 600 energy.'},
   {id:'network',name:'National data network',requires:'computing',cost:{circuits:240,steel:450,compute:300},effect:'Support 10 billion people and enable supply planning after 500 computation.'},
   {id:'observatory',name:'Orbital observatory',requires:'ai',cost:{circuits:500,steel:900,compute:800,energy:1200},effect:'Begin the space programme.'},
-  {id:'library',name:'Great library',requires:'academy',cost:{stone:600,tablets:100,learning:120},effect:'Support 10,000 people and unlock university research.'},
+  {id:'library',name:'Great library',requires:'academy',cost:{stone:600,tablets:100,learning:120},effect:'Support 10,000 people and direct research for +50% practice in one profession.'},
   {id:'cathedral',name:'Great cathedral',requires:'mills',cost:{stone:1600,parts:90,wood:800},effect:'Bring towns together to support 100,000 people. Base stone output +100%.'},
   {id:'railway',name:'National railway',requires:'steam',cost:{steel:180,iron:300,coal:150},effect:'Support one million people. Base freight output +200%.'},
   {id:'launchpad',name:'Spaceport',requires:'modern',cost:{steel:600,parts:500,compute:300},effect:'Open the propellant industry.'},
@@ -1814,17 +1820,127 @@ for(const id of ['granary','quarry','workshop','canals','school']){
 }
 const level=(g:Game,id:string)=>Number(built(g,id))+Number(built(g,id+'2'));
 export const built=(g:Game,id:string)=>!!g.completed?.includes(id);
+export const monuments=['circle','pyramids','aqueduct','library','grandCanal','cathedral','railway','dam','elevator','swarm'];
+works.push(
+  {id:'circle',name:'Stone circle',requires:'community',cost:{stone:240,wood:60},effect:'Seasonal markers give land surveys +25% travel speed.'},
+  {id:'pyramids',name:'Great pyramids',requires:'casting',cost:{stone:1200,bronze:70,wood:160},effect:'Organised stone crews give builders +50% base speed.'},
+  {id:'aqueduct',name:'Aqueduct',requires:'engineering',cost:{stone:800,clay:350},effect:'Irrigate 16 extra plots and give farmers beyond the plot limit 60% efficiency.'},
+  {id:'grandCanal',name:'Grand canal',requires:'mills',after:'canals',cost:{stone:1400,parts:140,wood:520},effect:'Inland water settlements share free barge service, carrying 4 extra goods/s without porters.'},
+  {id:'elevator',name:'Space elevator',requires:'orbit',cost:{steel:1200,parts:650,circuits:300,cargo:80},effect:'Lift orbital cargo with electricity instead of propellant. Flight crews gain +150% base cargo output.'},
+  {id:'swarm',name:'Dyson swarm',requires:'terraform',cost:{cargo:950,steel:3600,circuits:1200,compute:2200},effect:'Collect 60 energy/s without fuel and power both off-world colonies continuously.'},
+  {id:'council',name:'Council hall',requires:'stewards',cost:{tablets:45,wood:160,stone:100},effect:'Choose a settlement priority for food, industry or construction.'},
+  {id:'treasury',name:'Treasury',requires:'accounting',cost:{stone:260,tablets:120,bronze:55},effect:'Protect resource reserves across production, trade and construction.'},
+  {id:'guilds',name:'Guildhall',requires:'administration',cost:{wood:260,tablets:130,learning:80},effect:'Guilds can release staff when their inputs run out and recall them when supplies recover.'},
+  {id:'office',name:'Trade office',requires:'administration',after:'market',cost:{tablets:140,freight:120,wood:260},effect:'Import up to a target stock and prepare expedition departures automatically.'},
+  {id:'ministry',name:'Ministry of industry',requires:'electricity',cost:{steel:280,parts:160,learning:320},effect:'Delegate production methods by profession. Every five seconds, choose the highest output with supplies for 30 seconds.'},
+);
+export type Directive='food'|'industry'|'construction';
+export type Civic={
+  queue?:string[]; reserves?:Record<string,number>; focus?:Directive; research?:string;
+  guilds?:boolean; automated?:string[]; importTarget?:number; surveys?:{id:string;team:number}[];
+};
+export const reserve=(g:Game,k:string)=>g.civic?.reserves?.[k]||0;
+export const spendable=(g:Game,k:string)=>Math.max(0,(g.stock[k]||0)-reserve(g,k));
+export const workName=(id:string)=>works.find(w=>w.id===id)?.name||id;
+export const canReserve=(g:Game,k:string)=>Object.hasOwn(resources,k)&&
+  (built(g,'treasury')||k==='food'&&built(g,'granary')&&g.tech.includes('stewards'));
+export function validCivic(g:Game){
+  const c=g.civic;
+  if(c===undefined)return true;
+  if(!c||typeof c!=='object'||Array.isArray(c))return false;
+  const amount=(n:number)=>Number.isSafeInteger(n)&&n>=0&&n<=1e11;
+  const unique=(a:string[])=>Array.isArray(a)&&new Set(a).size===a.length;
+  if(c.queue!==undefined&&(!unique(c.queue)||!g.tech.includes('administration')||
+    c.queue.some(id=>id===g.work||!availableWorks(g).some(w=>w.id===id))))return false;
+  if(c.reserves!==undefined&&(!c.reserves||typeof c.reserves!=='object'||Array.isArray(c.reserves)||
+    !Object.entries(c.reserves).every(([k,n])=>canReserve(g,k)&&amount(n))))return false;
+  if(c.focus!==undefined&&(!built(g,'council')||!['food','industry','construction'].includes(c.focus)))return false;
+  if(c.research!==undefined&&(!built(g,'library')||!jobs.some(j=>j.id===c.research&&unlocked(g,j.tech)&&Object.keys(j.output).length)))return false;
+  if(c.guilds!==undefined&&(!built(g,'guilds')||typeof c.guilds!=='boolean'))return false;
+  if(c.importTarget!==undefined&&(!built(g,'office')||!amount(c.importTarget)))return false;
+  if(c.automated!==undefined&&(!built(g,'ministry')||!unique(c.automated)||
+    c.automated.some(role=>!methods.some(m=>m.role===role&&g.tech.includes(m.requires)))))return false;
+  if(c.surveys!==undefined&&(!built(g,'office')||!Array.isArray(c.surveys)||c.surveys.length>16||
+    !c.surveys.every(t=>t&&Number.isInteger(t.team)&&t.team>=2&&t.team<=6&&surveyRoutes(g).some(r=>r.id===t.id))||
+    !unique(c.surveys.map(t=>t.id))))return false;
+  return true;
+}
+export function policy(g:Game,patch:Partial<Civic>){
+  const n={...g,civic:{...g.civic,...patch}};
+  return validCivic(n)?n:g;
+}
+export function enqueue(g:Game,id:string){
+  if(!g.tech.includes('administration')||!id||g.work===id)return g;
+  if(!g.work&&!g.civic?.queue?.length)return chooseWork(g,id);
+  return policy(g,{queue:[...(g.civic?.queue||[]),id]});
+}
+export function reorder(g:Game,id:string,move:'up'|'down'|'remove'){
+  const queue=[...(g.civic?.queue||[])];
+  const i=queue.indexOf(id);
+  if(i<0)return g;
+  queue.splice(i,1);
+  if(move!=='remove')queue.splice(Math.max(0,i+(move==='up'?-1:1)),0,id);
+  return policy(g,{queue});
+}
+function civicStep(g:Game){
+  const c=g.civic;
+  if(!c)return;
+  const trip=c.surveys?.[0];
+  if(trip){
+    const sent=sendScouts(g,trip.id,trip.team);
+    if(sent!==g){g.stock=sent.stock;g.trips=sent.trips;delete g.trip;c.surveys!.shift()}
+  }
+  if(!c.automated?.length)return;
+  const budget:Record<string,number>={};
+  for(const role of c.automated){
+    const staff=g.workers[role]||0;
+    if(!staff)continue;
+    const effort=30*staff*(1+clothingBonus(g))*(role==='farmer'?1.2:1);
+    const best=methods.filter(m=>m.role===role&&g.tech.includes(m.requires)&&
+      Object.entries(m.input).every(([k,v])=>(budget[k]??spendable(g,k))>=v*effort))
+      .sort((a,b)=>b.extra-a.extra)[0];
+    if(best)(g.methods??={})[role]=best.id;
+    else if(g.methods)delete g.methods[role];
+    for(const [k,v] of Object.entries(jobInputs(g,role)))budget[k]=Math.max(0,(budget[k]??spendable(g,k))-v*effort);
+  }
+}
+
+export function chronicle(g:Game){
+  const rows:{at:number;label:string;art:string;kind:string}[]=[];
+  const log=g.history||{};
+  const add=(at:number|undefined,label:string,art:string,kind:string)=>rows.push({at:at??-1,label,art,kind});
+  add(0,'The first camp','firewood','Settlement');
+  let chapter=0;
+  for(const id of g.tech){
+    const t=technologies.find(t=>t.id===id);
+    if(!t)continue;
+    if(t.era>chapter){chapter=t.era;add(g.milestones?.[id],eras[chapter],'stars','Chapter')}
+    add(g.milestones?.[id],t.name,id,'Discovery');
+  }
+  for(const id of g.completed||[])add(log['work/'+id],workName(id),id,monuments.includes(id)?'Monument':'Public work');
+  for(const d of atlas(g)){
+    if(g.surveyed?.includes(d.id))add(log['land/'+d.id],d.name,d.art,'Survey');
+    const c=g.camps?.[d.id];
+    if(c)for(let i=0;i<=c.tier;i++)add(log['camp/'+d.id+'/'+i],d.name+' · '+campNames[i],d.art,'Settlement');
+  }
+  for(const [key,at] of Object.entries(log))if(key.startsWith('people/'))
+    add(at,Number(key.slice(7)).toLocaleString('en')+' residents','population','Settlement');
+  return rows.sort((a,b)=>b.at-a.at);
+}
+
 export function availableWorks(g:Game) {
   return works.filter(w=>g.tech.includes(w.requires)&&(!w.after||built(g,w.after))&&!built(g,w.id));
 }
 export function chooseWork(g:Game,id:string) {
   if(id && !availableWorks(g).some(w=>w.id===id))return g;
-  return {...g,work:id,priority:undefined};
+  const next={...g,work:id,priority:undefined};
+  if(g.civic?.queue?.includes(id))next.civic={...g.civic,queue:g.civic.queue.filter(x=>x!==id)};
+  return next;
 }
 export const builderUpgrades:Record<string,number>={
   stoneaxes:.25, woodworking:.25, bronzeBlades:.5, engineering:1, steam:2, electricity:3, ai:5
 };
-export const builderSpeed=(g:Game)=>g.tech.reduce((n,id)=>n+(builderUpgrades[id]||0),1);
+export const builderSpeed=(g:Game)=>g.tech.reduce((n,id)=>n+(builderUpgrades[id]||0),1)+(built(g,'pyramids')?.5:0)+(g.civic?.focus==='construction'?.5:0);
 export const labourCost=(w:Work)=>3*Object.values(w.cost).reduce((a,b)=>a+b,0);
 
 // The least supplied fraction records completed labour. Old saves may have
@@ -1900,7 +2016,7 @@ function construct(g:Game,dt:number,fed:boolean,blocked?:string[]){
   const credit=(r:BuildRow,k:string)=>r.id==='project'?Math.max(0,(paid?.[k]||0)-r.fraction*r.cost[k]):0;
   for(const r of active)r.share=builders*r.rule.weight/weights;
   const stock:Record<string,number>={};
-  const left=(k:string)=>stock[k]??g.stock[k]??0;
+  const left=(k:string)=>stock[k]??spendable(g,k);
   // Each pass exhausts a budget, a task, an input or a prepaid balance.
   while(budget>1e-9){
     const demand:Record<string,number>={};
@@ -1986,7 +2102,8 @@ function deliver(g:Game,dt:number,fed:boolean,row:BuildRow){
       g.population-=100;
     }
     (g.completed??=[]).push(work.id);
-    g.work='';
+    (g.history??={})['work/'+work.id]=g.time+dt;
+    g.work=g.civic?.queue?.shift()||'';
     delete g.priority;
   }
   return status;
@@ -2088,18 +2205,18 @@ export function developColony(c:Colony):Colony{
   if(!c.shielded)return c.research>=50&&c.habitats>=3?{...c,shielded:true}:c;
   return c.research>=250&&c.habitats>=10?{...c,terraformed:true}:c;
 }
-export function colonyRates(c:Colony){
+export function colonyRates(c:Colony,swarm=false){
   const w=c.crew;
   const demand=c.people*(c.shielded ? .05 : .1)+(c.people-w.solar-availableCrew(c))*.4;
-  const power=Math.min(1,w.solar*3/demand);
+  const power=swarm?1:Math.min(1,w.solar*3/demand);
   const water=power*(w.ice*.25-w.crops*.08-w.oxygen*.06)-c.people*(c.terraformed ? .002 : .004);
   const air=power*w.oxygen*.14-c.people*(c.terraformed ? .0075 : .015);
   const food=power*w.crops*.12-c.people*.018;
   return {power,water,air,food,independent:power===1&&water>=0&&air>=0&&food>=0&&!c.imports};
 }
 function colonyStep(g:Game,c:Colony,dt:number,mars:boolean){
-  const r=colonyRates(c);
-  const shipment=mars&&c.imports?Math.min(g.stock.cargo,.08*dt):0;
+  const r=colonyRates(c,built(g,'swarm'));
+  const shipment=mars&&c.imports?Math.min(spendable(g,'cargo'),.08*dt):0;
   if(shipment)g.stock.cargo-=shipment;
   for(const k of ['water','air','food'] as const){
     const net=k!=='water'&&c.water===0?-c.people*.02:r[k];
@@ -2224,7 +2341,8 @@ function planLabour(g:Game){
     const ceiling=o.ceiling||0;
     const full=ceiling>0 && g.stock[product]>=ceiling*(g.resting?.[id] ? .8 : 1);
     if(ceiling)(g.resting??={})[id]=full;
-    const stop=full||!!(o.minimum&&input&&g.stock[input]<o.minimum);
+    const missing=g.civic?.guilds&&o.count>0&&Object.entries(jobInputs(g,id)).some(([k,v])=>spendable(g,k)<v);
+    const stop=missing||full||!!(o.minimum&&input&&g.stock[input]<o.minimum);
     const target=o.percent?Math.floor(g.population*o.count/100):o.count;
     if(stop||o.count>0){
       const wanted=stop?0:target;
@@ -2236,7 +2354,7 @@ function planLabour(g:Game){
     const w=works.find(w=>w.id===g.work)!;
     const visited=new Set<string>();
     const supply=(k:string,need:number)=>{
-      if((g.stock[k]||0)>=need)return;
+      if(spendable(g,k)>=need)return;
       const maker=jobs.find(j=>j.output[k]&&visible.has(j.id));
       if(!maker||targets.has(maker.id)||visited.has(maker.id))return;
       visited.add(maker.id);
@@ -2257,7 +2375,8 @@ function exchange(g:Game,dt:number){
   if(!g.trade||!built(g,'market'))return;
   const {from,to,reserve}=g.trade;
   const price=exportCost(from);
-  const n=Math.max(0,Math.min(dt,(g.stock[from]-reserve)/price,g.stock.freight*10,capacity(g,to)-g.stock[to]));
+  const n=Math.max(0,Math.min(dt,Math.min(spendable(g,from),g.stock[from]-reserve)/price,spendable(g,'freight')*10,
+    Math.min(capacity(g,to),g.civic?.importTarget||Infinity)-g.stock[to]));
   if(n){g.activity??={};g.activity.trading=(g.activity.trading||0)+n*4}
   g.stock[from]-=price*n;g.stock.freight=Math.max(0,g.stock.freight-n*.1);g.stock[to]+=n;
 }
@@ -2397,7 +2516,9 @@ export function validSave(value: unknown): value is Game {
     ) &&
     Array.isArray(g.tech) &&
     g.tech.every((t) => technologies.some((x) => x.id === t)) &&
-    new Set(g.tech).size === g.tech.length && validPolicy(g) && validSurvey(g) && validWorld(g) &&
+    new Set(g.tech).size === g.tech.length && validPolicy(g) && validSurvey(g) && validWorld(g) && validCivic(g) &&
+    (g.history===undefined||!!g.history&&typeof g.history==='object'&&!Array.isArray(g.history)&&
+      Object.entries(g.history).every(([k,v])=>/^(people|work|land|camp)\//.test(k)&&count(v)&&v<=g.time+1e-6)) &&
     (g.milestones===undefined||!!g.milestones&&typeof g.milestones==='object'&&!Array.isArray(g.milestones)&&
       Object.entries(g.milestones).every(([k,v])=>g.tech.includes(k)&&count(v)&&v<=g.time)) &&
     (g.priority===undefined||typeof g.priority==='string'&&g.priority!=='food'&&
@@ -2448,7 +2569,7 @@ export const buildingCost = (
         stone: Math.ceil(40 * Math.pow(1.3, g.buildings.warehouse)),
       };
 const pay = (g: Game, c: Record<string, number>) => {
-  if (!Object.entries(c).every(([k, v]) => (g.stock[k] || 0) >= v))
+  if (!Object.entries(c).every(([k, v]) => spendable(g,k) >= v))
     return false;
   for (const [k, v] of Object.entries(c)) g.stock[k] -= v;
   return true;
@@ -2528,11 +2649,11 @@ const habitats: Record<string, [string, number, number]> = {
 export function environment(g: Game, id: string) {
   const workers = g.workers[id] || 0;
   if (id === 'farmer') {
-    const plots = (g.fields?fieldMix(g).plots:0)+Math.floor(districtSize(g)/100) + 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
+    const plots = (built(g,'aqueduct')?16:0)+(g.fields?fieldMix(g).plots:0)+Math.floor(districtSize(g)/100) + 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
       (knows(g,'irrigation') ? 6 + (found(g,'rice') ? 2 : 0) : 0) +
       (knows(g,'surplus') ? 6 : 0);
     return {name:'Fertile plots', limit:plots, recovery:0,
-      factor:workers > plots ? 0.35 + 0.65 * plots / workers : 1};
+      factor:workers > plots ? 1-(built(g,'aqueduct')?.4:.65)*(1-plots/workers) : 1};
   }
   if (!Object.hasOwn(habitats, id)) return null;
   const [name,base,recovery] = habitats[id];
@@ -2557,6 +2678,10 @@ function regenerate(g: Game, dt: number, woodActive: boolean) {
 
 export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   const entries: [string,number][] = [];
+  const focus=g.civic?.focus;
+  if(focus==='food'&&resource==='food'||focus==='industry'&&jobs.some(j=>j.id===id&&j.group==='craft'))
+    entries.push(['Council priority',.2]);
+  if(id==='pilot'&&built(g,'elevator'))entries.push(['Space elevator',1.5]);
   const method=methodFor(g,id);
   if(method) entries.push([method.name,method.extra]);
   if(id==='knapper'&&built(g,'cathedral'))entries.push(['Cathedral workshops',1]);
@@ -2677,14 +2802,14 @@ export function heatSupply(g: Game, dt = 1) {
     g.tech.includes('fire') && !g.paused && foodBalance(g, false) > 1e-9
       ? g.workers.hearthkeeper || 0
       : 0;
-  const wood = Math.min(g.stock.wood || 0, keepers * 0.5 * dt);
+  const wood = Math.min(spendable(g,'wood'), keepers * 0.5 * dt);
   const productivity =
     1 + clothingBonus(g);
   const potteryWork =
     !g.paused && g.tech.includes('pottery') && foodBalance(g, false) > 1e-9
       ? Math.min(
           (g.workers.potter || 0) * productivity,
-          (g.stock.clay || 0) / (0.5 * dt),
+          spendable(g,'clay') / (0.5 * dt),
         )
       : 0;
   const potteryDemand = potteryWork * 2;
@@ -2704,6 +2829,7 @@ export function heatSupply(g: Game, dt = 1) {
   };
 }
 export function jobInputs(g: Game, id: string): Record<string, number> {
+  if(id==='pilot'&&built(g,'elevator'))return {energy:.4,freight:.15,parts:.04};
   const method=methodFor(g,id);
   if(method)return method.input;
   return jobs.find((j) => j.id === id)?.input || {};
@@ -2836,7 +2962,7 @@ export function foodBalance(g: Game, cooking = true) {
   const farm=methodFor(g,'farmer');
   if(farm){
     const amount=(g.workers.farmer||0)*bonus*(1+cookingBonus);
-    const supplied=Math.min(amount,...Object.entries(farm.input).map(([k,v])=>g.stock[k]/v));
+    const supplied=Math.min(amount,...Object.entries(farm.input).map(([k,v])=>spendable(g,k)/v));
     rate-=foodShare(g,'farmer')*(amount-supplied)*farm.extra*.8*(environment(g,'farmer')?.factor??1);
   }
   return rate;
@@ -2896,7 +3022,7 @@ function step(
     if (amount <= 0) continue;
     let fraction = 1;
     for (const [k, v] of Object.entries(inputs))
-      fraction = Math.min(fraction, (g.stock[k] || 0) / (v * amount));
+      fraction = Math.min(fraction, spendable(g,k) / (v * amount));
     if (fraction < 0.999) blocked?.push(j.id);
     // Only professions with a free standard recipe can use unsupplied labour.
     const handWork=fraction<1 && !Object.keys(j.input).length ? amount*(1-Math.max(0,fraction)):0;
@@ -2904,11 +3030,12 @@ function step(
     const activeWorkerTime =
       (amount+handWork) / (bonus * (j.group === 'food' ? 1 + heat.bonus : 1));
     g.activity ??= {};
-    g.activity[j.id] = (g.activity[j.id] || 0) + activeWorkerTime*(1+.5*level(g,'school'));
+    const study=g.civic?.research===j.id?1.5:1;
+    g.activity[j.id] = (g.activity[j.id] || 0) + activeWorkerTime*study*(1+.5*level(g,'school'));
     const team=teamSize[j.id];
     if(team&&workers>=team){
       const k=j.id+'Team';
-      g.activity[k]=(g.activity[k]||0)+activeWorkerTime/workers;
+      g.activity[k]=(g.activity[k]||0)+activeWorkerTime*study/workers;
     }
     for (const [k, v] of Object.entries(inputs))
       g.stock[k] = Math.max(0, g.stock[k] - v * amount);
@@ -2951,6 +3078,7 @@ function step(
     gain(g,'fibres',animals.wool*dt);
     if(animals.effort||animals.tended)growHerd(g,animals,dt);
   }
+  if(built(g,'swarm'))gain(g,'energy',60*dt);
   if(knows(g,'turbines')){
     g.stock.energy=Math.min(capacity(g,'energy'),g.stock.energy+.6*dt);
     if(g.produced)g.produced.energy=(g.produced.energy||0)+.6*dt;
@@ -3044,10 +3172,14 @@ export function advance(g: Game, seconds: number) {
   let remaining = Math.min(seconds, 28800);
   while (remaining > 0) {
     const dt = Math.min(1, remaining);
-    if(Math.floor(n.time/5)!==Math.floor((n.time+dt)/5))planLabour(n);
+    const previousPop=n.population;
+    if(Math.floor(n.time/5)!==Math.floor((n.time+dt)/5)){
+      civicStep(n);
+      planLabour(n);
+    }
     step(n, dt);
     if (n.settings?.autoGrowth !== false)
-      while (n.population < housing(n) && n.stock.food >= workerCost(n)) {
+      while (n.population < housing(n) && spendable(n,'food') >= workerCost(n)) {
         const batch=growthBatch(n);
         if(knows(n,'city')&&foodBalance(n,false)<batch*.15+Math.max(1,n.population*.03))break;
         n.stock.food -= workerCost(n);
@@ -3056,6 +3188,10 @@ export function advance(g: Game, seconds: number) {
           n.workers[n.preferred]=(n.workers[n.preferred]||0)+batch;
         }
       }
+    if(n.population>previousPop){
+      for(let mark=10;mark<=n.population;mark*=10)
+        if(previousPop<mark)(n.history??={})['people/'+mark]??=n.time;
+    }
     remaining -= dt;
   }
   return n;

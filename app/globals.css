@@ -1897,3 +1897,26 @@ progress::-webkit-progress-value {background-color:#83c8b3}
 .farm-row small,.heritage small {font-size:12px;color:#b4c9d2}
 .land-rating {display:grid;align-items:center;grid-template-columns:64px minmax(0,1fr) 60px;gap:6px;text-transform:capitalize;font-size:12px}
 .land-rating progress,.heritage progress {width:100%;height:6px;accent-color:#98bf91}
+
+.public-works .civic-panel {padding:12px 0;border-top:1px solid #334959;margin-top:10px}
+.civic-row {display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:9px 0}
+.civic-row>span {flex:1 1 160px;overflow-wrap:anywhere}
+.civic-row input {width:8em;background:#0c1927;color:#d5e6f2;border:1px solid #52738b;padding:9px;border-radius:6px}
+.public-works button[aria-pressed=true] {border-color:#eac580;color:#f3d595;background:#2e3338}
+.public-works section>button {margin:3px 5px 3px 0}
+.landmark-label {color:#f0cd90}
+.timeline ol {list-style:none;margin:10px 0;padding:0;max-height:340px;overflow:auto}
+.timeline li {display:grid;grid-template-columns:86px 30px 1fr;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #293c4e}
+.timeline li .line-art {color:#dbbb83}
+.timeline li small {display:block;color:#a9c1d7;font-size:12px;line-height:1.5}
+.atlas-field line[data-road="0"] {stroke-dasharray:3 5}
+.atlas-field line[data-road="1"] {stroke-width:3}
+.atlas-field line[data-road="2"] {stroke-width:5}
+.atlas-field line[data-road="3"],.atlas-field line[data-sea="true"]:not(.unknown) {stroke-dasharray:13 5;stroke-width:4}
+.atlas-field line[data-road="4"] {stroke-width:6;stroke-dasharray:3 2}
+.chapter-arrival {margin:10px 0;padding:14px 16px;display:flex;gap:16px;align-items:center;border-radius:12px;border:1px solid #927c53;background:radial-gradient(ellipse at left,#304153,#101e30);color:#e5ce9b;font-size:14px}
+.chapter-arrival div {flex:1;min-width:0}
+.chapter-arrival strong {display:block;font:22px Georgia,serif;margin:3px 0;color:#fff0c9}
+.chapter-arrival small {letter-spacing:.15em}
+.chapter-arrival button {background:#152338;color:#f6dfab;border:1px solid #97845e;border-radius:8px;padding:9px 12px}
+@media(max-width:520px){.chapter-arrival {flex-wrap:wrap}.chapter-arrival div{min-width:140px}.chapter-arrival button{width:100%}}

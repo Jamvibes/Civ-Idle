@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
   surveyRoutes,sendScouts,expeditions,recallScouts,returnTime,routeNeed,percentChange,localYield,seaLanes,seaAccess,luxuries,exportCost,idlePeople,explorers,regionalPeople,
-  localFinds,terrainProfile,regionalPlans,surveySpeed,identity,investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
+  policy, built, spendable, localFinds,terrainProfile,regionalPlans,surveySpeed,identity,investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
   resources,compendium,campNames
 } from '@/lib/game';
 
@@ -53,10 +53,10 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
   };
   function build(p:District,action:Investment){
     const offer=investment(g,p,action);
-    const short=Object.entries(offer.cost).some(([k,n])=>g.stock[k]<n);
+    const short=Object.entries(offer.cost).some(([k,n])=>spendable(g,k)<n);
     return <div className="atlas-purchase" key={action}>
       <button disabled={!!offer.need||short} onClick={()=>onChange(n=>invest(n,p.id,action))}>{offer.name}</button>
-      <small>{Object.entries(offer.cost).map(([k,n])=><span key={k} className={g.stock[k]<n?'scarce':''}>{fmt(n)} {label(k)} </span>)}</small>
+      <small>{Object.entries(offer.cost).map(([k,n])=><span key={k} className={spendable(g,k)<n?'scarce':''}>{fmt(n)} {label(k)} </span>)}</small>
       {offer.need&&<small>{offer.need}</small>}
     </div>
   }
@@ -69,6 +69,11 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
         <button aria-pressed={offshore} onClick={()=>select('harbour')}><LineArt id="sailing" size={19}/> Overseas</button></>}
       {sites>0&&<button aria-pressed={compact} onClick={()=>collapse(!compact)}>{compact?'Show all':'Routes only'}</button>}
     </header>
+    {!!g.civic?.surveys?.length&&<div className="parties">
+      <small>Trade office · launches in order when food and people are available</small>
+      {g.civic.surveys.map(({id,team},i)=><button key={id} onClick={()=>onChange(n=>policy(n,{surveys:n.civic?.surveys?.filter(x=>x.id!==id)}))}>
+        {i+1}. {land.find(x=>x.id===id)?.clue} · {team} scouts · Cancel</button>)}
+    </div>}
     {trips.length>0&&<div className="parties">
       {trips.map(t=><button key={t.id} className="atlas-trip" aria-pressed={t.id===selected} onClick={()=>select(t.id)}>
         <LineArt id="compass" size={18}/>{land.find(x=>x.id===t.id)?.clue}
@@ -84,7 +89,7 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
               const parent=visible.find(x=>x.id===p.parent)||home;
               const dest=g.camps?.[p.id]?home:parent;
               return <g key={p.id}>
-                <line x1={dest.x} y1={dest.y} x2={p.x} y2={p.y} className={color(p.id)||(explored(p.id)?'known':'unknown')}/>
+                <line data-road={g.camps?.[p.id]?.road} data-sea={p.sea} x1={dest.x} y1={dest.y} x2={p.x} y2={p.y} className={color(p.id)||(explored(p.id)?'known':'unknown')}/>
                 {(g.camps?.[p.id]?.relay||flows[p.id]?.via>0)&&<line x1={parent.x} y1={parent.y} x2={p.x} y2={p.y} className="relay"/>}
               </g>
             })}
@@ -139,9 +144,10 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
             <p>{routeNeed(g,d)}</p>:<>
               {surveySpeed(g,d)>1&&<p>{d.sea?'Navigation':'Mounted scouts'} · {percentChange(surveySpeed(g,d)-1)} travel speed</p>}
               <label>Explorers · {team}<input type="range" min={2} max={6} value={team} onChange={e=>setTeam(+e.target.value)}/></label>
-              <p>{fmt(g.stock.food)} food in reserve · {fmt(idle)} idle. A larger party travels faster. Each destination can host one expedition at a time.</p>
-              <button disabled={idle<team||g.stock.food<d.food} onClick={()=>onChange(n=>sendScouts(n,d.id,team))}>Send · {d.food} food · {Math.ceil(d.seconds*2/team/surveySpeed(g,d))}s</button>
-              {g.stock.food<d.food&&<p>Gather {fmt(d.food-g.stock.food)} more food.</p>}
+              <p>{fmt(spendable(g,'food'))} food available · {fmt(idle)} idle. A larger party travels faster. Each destination can host one expedition at a time.</p>
+              <button disabled={idle<team||spendable(g,'food')<d.food} onClick={()=>onChange(n=>sendScouts(n,d.id,team))}>Send · {d.food} food · {Math.ceil(d.seconds*2/team/surveySpeed(g,d))}s</button>
+              {spendable(g,'food')<d.food&&<p>Gather {fmt(d.food-spendable(g,'food'))} more food.</p>}
+              {built(g,'office')&&<button disabled={g.civic?.surveys?.some(x=>x.id===d.id)} onClick={()=>onChange(n=>policy(n,{surveys:[...(n.civic?.surveys||[]),{id:d.id,team}]}))}>Schedule departure</button>}
               {idle<team&&<p>Release {team-idle} more from the settlement.</p>}
             </>}
         </>:<>

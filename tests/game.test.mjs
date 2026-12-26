@@ -1528,3 +1528,100 @@ test('animal-specific discoveries need real care and surveys can establish lives
  assert.ok(!n.tech.includes('saddles')&&!n.tech.includes('milking'))
  assert.equal(n.herd.goats,0)
 })
+
+import {policy,enqueue,reorder,chronicle,spendable} from '../lib/game.ts'
+test('Administration queue preserves partial progress, respects pause and completes in order offline',()=>{
+ let g=stable()
+ g.tech=['agriculture','smelting','community']
+ g.workers={hunter:1,builder:4}
+ Object.assign(g.stock,{wood:400,stone:850,clay:140,copper:40})
+ assert.equal(enqueue(g,'circle'),g)
+ g.tech.push('administration')
+ g=enqueue(enqueue(enqueue(g,'granary'),'circle'),'kiln')
+ assert.equal(enqueue(g,'circle'),g)
+ assert.equal(enqueue(g,'ark'),g)
+ g=reorder(g,'kiln','up')
+ assert.deepEqual(g.civic.queue,['kiln','circle'])
+ const paused=chooseWork(advance(g,10),'')
+ assert.ok(!advance(paused,30).completed)
+ const resumed=chooseWork(paused,'granary')
+ const n=advance(resumed,720)
+ assert.deepEqual(n.completed,['granary','kiln','circle'])
+ assert.deepEqual(n.civic.queue,[])
+ assert.ok(validSave(n))
+ assert.equal(chronicle(n).find(x=>x.label==='Stone circle').kind,'Monument')
+ assert.deepEqual(advance(JSON.parse(JSON.stringify(advance(resumed,200))),520),n)
+ assert.ok(!validSave({...n,civic:{queue:['circle']}}))
+})
+test('reserves protect production, builders, surveys and growth while residents eat',()=>{
+ let g=stable()
+ g.tech=['tracking','agriculture','pits','stewards']
+ assert.equal(policy(g,{reserves:{wood:1}}),g)
+ g.completed=['treasury','granary']
+ g.stock.wood=11;g.stock.food=50;g.stock.stone=300
+ g=policy(g,{reserves:{wood:10,food:48}})
+ assert.equal(spendable(g,'wood'),1)
+ assert.equal(sendScouts(g,'bend'),g)
+ assert.equal(recruit(g),g)
+ g.workers={hunter:1,burner:1,builder:3}
+ const n=advance(chooseWork(g,'granary2'),30)
+ assert.ok(Math.abs(n.stock.wood-10)<1e-8)
+ assert.ok(n.delivered.granary2.wood>0&&n.stock.charcoal>0)
+ g.workers={}
+ assert.ok(advance(g,10).stock.food<48)
+ assert.ok(!validSave({...g,civic:{reserves:{wood:-1}}}))
+})
+test('guilds respect shortages, Ministry checks stock, and research rewards practice only',()=>{
+ let g=stable();g.tech=['census','pits','agriculture','factory']
+ g.workers={hunter:2,farmer:1}
+ g.completed=['ministry','guilds','library']
+ g.orders={burner:{count:1}}
+ g.stock.parts=10;g.stock.coal=10
+ g=policy(g,{guilds:true,automated:['farmer'],research:'farmer'})
+ const n=advance(g,5)
+ assert.equal(n.methods.farmer,'tractors')
+ assert.equal(n.workers.burner||0,0)
+ assert.equal(n.activity.farmer,7.5)
+ n.stock.wood=10;n.stock.parts=0
+ const m=advance(n,5)
+ assert.equal(m.workers.burner,1)
+ assert.equal(methodFor(m,'farmer'),undefined)
+ assert.ok(validSave(m))
+})
+test('scheduled survey waits for provisions, charges once and records the return',()=>{
+ let g=stable();g.tech=['tracking'];g.completed=['office'];g.stock.food=0
+ g=policy(g,{surveys:[{id:'bend',team:2}]})
+ assert.equal(advance(g,10).civic.surveys.length,1)
+ g.stock.food=150
+ const n=advance(g,10)
+ assert.equal(n.civic.surveys.length,0)
+ assert.equal(n.trips.length,1)
+ assert.equal(n.stock.food,130.5)
+ assert.ok(validSave(n))
+ const back=advance(n,60)
+ assert.ok(chronicle(back).some(row=>row.kind==='Survey'))
+ assert.ok(validSave(back))
+})
+test('trade office stops at its target and Treasury protects market exports',()=>{
+ let g=stable()
+ g.completed=['market','office','treasury'];g.trade={from:'wood',to:'stone',reserve:2}
+ g.stock.wood=30;g.stock.freight=5
+ g=policy(g,{reserves:{wood:12},importTarget:4})
+ const n=advance(g,10)
+ assert.equal(n.stock.stone,4)
+ assert.equal(n.stock.wood,18)
+ assert.equal(advance(policy(n,{importTarget:0}),10).stock.wood,12)
+})
+test('monuments affect travel, plots, construction, logistics and orbital supply',()=>{
+ const g=region();const d=atlas(g).find(x=>x.id==='bend')
+ const old=environment(g,'farmer').limit
+ const c={people:5,porters:0,road:0,tier:0,product:'food'}
+ g.completed=['circle','pyramids','aqueduct','grandCanal','elevator','swarm']
+ assert.equal(surveySpeed(g,d),1.25)
+ assert.equal(environment(g,'farmer').limit-old,16)
+ assert.equal(builderSpeed(g),1.5)
+ assert.equal(campRates(c,d,g).limit,4.45)
+ assert.equal(jobInputs(g,'pilot').fuel,undefined)
+ assert.equal(advance(g,1).stock.energy,60)
+ assert.equal(colonyRates(newColony(),true).power,1)
+})

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import {
-  jobs, luxuries, exportCost, works, builderSpeed, percentChange, builderUpgrades, workFraction,
+  policy, built, jobs, luxuries, exportCost, works, builderSpeed, percentChange, builderUpgrades, workFraction,
   resources,
   technologies,
   unlocked,
@@ -161,6 +161,8 @@ export default function ConceptMap({
   const details = job ? productionDetails(game,job.id) : [];
   const precise = (v:number) => v.toLocaleString('en',{maximumFractionDigits:3});
   const animals = herdActivity(game);
+  const methodArt:Record<string,string>={tractors:'tractor',steamPlough:'tractor',millFarm:'river',terraces:'Fields',robots:'compute',hydro:'herbs',sawmill:'saw',logging:'saw',rail:'railcar',solar:'energy',drills:'ministry',woven:'clothing',assembly:'circuits',furnace:'steel',press:'tablets',electric:'energy'};
+  const artFor=(id:string)=>methodArt[game.methods?.[id]||'']||id;
   const priorities=<><option value={0}>Off</option><option value={1}>Low</option><option value={2}>Normal</option><option value={4}>High</option></>;
   const project=works.find(w=>w.id===game.work);
   const crew=crewPreview(game);
@@ -688,7 +690,7 @@ export default function ConceptMap({
                           }}
                         />
                       )}
-                      {locked ? <LockKeyhole size={20} /> : <LineArt id={n.id} size={38}/>}
+                      {locked ? <LockKeyhole size={20} /> : <LineArt id={artFor(n.id)} size={38}/>}
                       <strong>{name(n.id)}</strong>
                       <small>
                         {locked
@@ -767,7 +769,7 @@ export default function ConceptMap({
                     <X size={18} />
                   </button>
                 </div>
-                <div className="selected-title"><LineArt id={selected} size={36}/><h3>{name(selected)}</h3></div>
+                <div className="selected-title"><LineArt id={artFor(selected)} size={36}/><h3>{name(selected)}</h3></div>
                 <p>
                   {(job?.id === 'animalkeeper' &&
                         game.tech.includes('herdmanagement')
@@ -776,7 +778,7 @@ export default function ConceptMap({
                           ? ' Breeding experience gives +25% herd growth.'
                           : '')
                       : undefined) ||
-                    job?.description ||
+                    (job?.id==='farmer'&&built(game,'aqueduct')?'Aqueducts supply 16 extra plots. Extra farmers work at 60% efficiency.':job?.description) ||
                     concepts[selected]?.description ||
                     (resource
                       ? `${number(game.stock[selected])} stored / ${number(capacity(game, selected))} capacity.`
@@ -858,6 +860,8 @@ export default function ConceptMap({
                 {job?.id==='builder'&&<>
                   <BuilderFocus game={game} onChange={onChange} rows={crew}/>
                   <p>{builderSpeed(game)} labour/s per builder · 100 labour per shelter, upgrade or enclosure.</p>
+                  {built(game,'pyramids')&&<small>Great pyramids +50%<br/></small>}
+                  {game.civic?.focus==='construction'&&<small>Council +50%<br/></small>}
                   {technologies.filter(t=>builderUpgrades[t.id]&&game.tech.includes(t.id)).map(t=>
                     <small key={t.id}>{t.name} {percentChange(builderUpgrades[t.id])}<br/></small>)}
                 </>}
@@ -895,8 +899,13 @@ export default function ConceptMap({
                 </section>}
                 {job&&recipe&&<section className="policy method-options" aria-label="Production method">
                   <strong>Production method</strong>
+                  {built(game,'ministry')&&<label><input type="checkbox" checked={!!game.civic?.automated?.includes(job.id)}
+                    onChange={()=>onChange(g=>{
+                      const roles=g.civic?.automated||[];
+                      return policy(g,{automated:roles.includes(job.id)?roles.filter(x=>x!==job.id):[...roles,job.id]})
+                    })}/> Ministry · choose the fastest method with 30 seconds of supplies. Checks every 5 seconds.</label>}
                   <small>Per worker per second at full supply, including current bonuses.</small>
-                  {choices.map(m=><button type="button" key={m.id} aria-pressed={m.selected} disabled={!ready}
+                  {choices.map(m=><button type="button" key={m.id} aria-pressed={m.selected} disabled={!ready||game.civic?.automated?.includes(job.id)}
                     onClick={()=>onChange(g=>chooseMethod(g,job.id,m.id))}>
                     <span>{m.name}{m.selected?' ✓':''}</span>
                     <span className="out-color">{precise(m.output)} {name(product)}{m.extra?' · '+percentChange(m.extra)+' of base':''}</span>
@@ -937,7 +946,7 @@ export default function ConceptMap({
                       <progress style={{width:'100%',accentColor:'#98bf91'}} aria-label={habitat.name} max={1} value={habitat.factor}/>
                       <p>{habitat.recovery
                         ? 'Sustains '+habitat.limit+' workers. Fewer workers speed recovery.'
-                        : habitat.limit+' plots. Extra farmers work at 35% efficiency.'}</p>
+                        : habitat.limit+' plots. Extra farmers work at '+(built(game,'aqueduct')?60:35)+'% efficiency.'}</p>
                     </>}
                     {details.map(d=><div key={d.key}>
                       <h4 className="out-color">{resources[d.key]?.name || d.key} · {precise(d.total)}/s {game.paused?'when resumed':'gross'}</h4>

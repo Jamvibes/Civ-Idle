@@ -41,7 +41,7 @@ import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  identity, localFinds, currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
+  type Directive, chronicle, monuments, workName, policy, enqueue, reorder, reserve, canReserve, spendable, tradeReport, identity, localFinds, currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
   developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
@@ -74,6 +74,9 @@ const duration=(seconds:number)=>{
 };
 function awayReport(before:Game,after:Game){
   const notes:string[]=[];
+  const oldEra=Math.max(0,...technologies.filter(t=>before.tech.includes(t.id)).map(t=>t.era));
+  const newEra=Math.max(0,...technologies.filter(t=>after.tech.includes(t.id)).map(t=>t.era));
+  if(newEra>oldEra)notes.push('Entered '+eras[newEra]);
   const delta=after.population-before.population;
   if(delta)notes.push('Population '+(delta>0?'+':'')+fmt(delta));
   const stock=Object.keys(resources).map(k=>({k,d:after.stock[k]-(before.stock[k]||0)}))
@@ -85,16 +88,36 @@ function awayReport(before:Game,after:Game){
   if(finds.length)notes.push('Found '+finds.join(', '));
   const completed=(after.completed||[]).slice(before.completed?.length||0);
   for(const id of completed)notes.push('Completed '+works.find(w=>w.id===id)?.name);
-  for(const t of expeditions(before))if(after.surveyed?.includes(t.id))notes.push('Scouts returned · '+surveySummary(after,t.id));
+  for(const id of after.surveyed||[])if(!before.surveyed?.includes(id))notes.push('Scouts returned · '+surveySummary(after,id));
+  const exports=Object.entries(tradeReport(after)).sort((a,b)=>b[1].sent-a[1].sent)[0];
+  if(exports?.[1].sent)notes.push('Leading route now · '+atlas(after).find(d=>d.id===exports[0])?.name+' ships '+fmt(exports[1].sent)+' goods/s');
+  const shipped=(after.activity?.shipments||0)-(before.activity?.shipments||0);
+  if(shipped>=1)notes.push(fmt(shipped)+' goods delivered by outposts');
+  if(after.civic?.queue?.length)notes.push(after.civic.queue.length+' projects still queued');
+  if(after.civic?.surveys?.length)notes.push('Scheduled expeditions · '+after.civic.surveys.length+' awaiting departure');
+  const shortages=ratePreview(after).blocked.filter(id=>id!=='builder').map(id=>jobs.find(j=>j.id===id)?.name).filter(Boolean);
+  if(shortages.length)notes.push('Check supplies · '+shortages.slice(0,4).join(', '));
+  if(!after.work&&after.civic?.queue?.length)notes.push('Resume the paused queue in Public works.');
+  if(foodBalance(after)<=0)notes.push('Food shortage · assign more food producers or reduce consumption.');
   if(after.work){
     const status=workStatus(after);
-    if(status)notes.push(works.find(w=>w.id===after.work)?.name+' · '+status.percent+'% delivered');
+    if(status){
+      notes.push(workName(after.work)+' · '+status.percent+'% built');
+      if(status.short.length)notes.push('Construction needs '+status.short.map(k=>resources[k].name+(reserve(after,k)?' above reserve':'')).join(', '));
+      else if(status.percent===100)notes.push('Departure needs 100 idle residents.');
+      else if(!status.builders)notes.push('Assign builders or enable the project priority.');
+    }
   }
   return {time:duration(after.time-before.time),notes};
 }
 
 export default function Home() {
   const [game, setGame] = useState<Game>(initialState);
+  const [arrival,setArrival]=useState<number|null>(null);
+  const lastEra=useRef<number|null>(null);
+  const hiddenSave=useRef<Game|null>(null);
+  const [historyKind,setHistoryKind]=useState('All');
+  const [projectFilter,setProjectFilter]=useState('All');
   const [report,setReport]=useState<ReturnType<typeof awayReport>|null>(null);
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState(
@@ -160,8 +183,9 @@ export default function Home() {
     let last = Date.now();
     const timer = setInterval(() => {
       const now = Date.now();
-      setGame((g) => advance(g, Math.min(28800, (now - last) / 1000)));
+      const elapsed=Math.min(28800,Math.max(0,(now-last)/1000));
       last = now;
+      setGame(g=>advance(g,elapsed));
     }, 1000);
     return () => clearInterval(timer);
   }, [ready]);
@@ -228,6 +252,21 @@ export default function Home() {
   },[game.trip,game.trips,game.surveyed]);
   const gameRef = useRef(game);
   gameRef.current = game;
+  useEffect(()=>{
+    if(!ready)return;
+    const track=()=>{
+      if(document.hidden)hiddenSave.current=gameRef.current;
+      else if(hiddenSave.current?.paused)hiddenSave.current=null;
+    };
+    document.addEventListener('visibilitychange',track);
+    return ()=>document.removeEventListener('visibilitychange',track);
+  },[ready]);
+  useEffect(()=>{
+    if(!ready||document.hidden||!hiddenSave.current)return;
+    const before=hiddenSave.current;
+    hiddenSave.current=null;
+    if(!before.paused&&game.time-before.time>=60)setReport(awayReport(before,game));
+  },[ready,game]);
   useEffect(() => {
     const context = (
       document as unknown as {
@@ -273,6 +312,9 @@ export default function Home() {
   const idle=idlePeople(game);
   const options=surveyRoutes(game);
   const trips=expeditions(game);
+  const queue=game.civic?.queue||[];
+  const reserveKeys=Object.keys(resources).filter(k=>canReserve(game,k)&&visibleConcepts(game).has(k));
+  const entries=chronicle(game);
   const builders=game.workers.builder||0;
   const progress=workStatus(game);
   const task=currentTask(game);
@@ -284,6 +326,11 @@ export default function Home() {
     0,
     ...technologies.filter((t) => game.tech.includes(t.id)).map((t) => t.era),
   );
+  useEffect(()=>{
+    if(!ready)return;
+    if(lastEra.current!==null&&era>lastEra.current)setArrival(era);
+    lastEra.current=era;
+  },[era,ready]);
   const act = (fn: (g: Game) => Game, msg?: string) => {
     setGame(fn);
     if (msg) setNotice(msg);
@@ -298,7 +345,8 @@ export default function Home() {
       await createSaveStore(window).save(fresh);
       previousDiscoveries.current = [];
       setGame(fresh);
-      setReport(null);
+      hiddenSave.current=null;lastEra.current=null;setArrival(null);
+      setReport(null);setHistoryKind('All');setProjectFilter('All');
       setTab('workers');
       setMapSession((n) => n + 1);
       setHelp(false);
@@ -493,6 +541,7 @@ export default function Home() {
                     {fmt(game.stock[k] || 0)}{' '}
                     <span>/ {fmt(capacity(game, k))}</span>
                   </small>
+                  {!!reserve(game,k)&&<small> · {fmt(reserve(game,k))} reserved</small>}
                   <progress aria-label={r.name+" in storage"} max={capacity(game,k)} value={game.stock[k]||0}/>
                 </div>
                 <span
@@ -531,8 +580,14 @@ export default function Home() {
               </div>}
               {hint&&<p className="experiment">✦ {hint}</p>}
             </div>
-            <Horizon era={era}/>
+            <Horizon era={era} completed={game.completed}/>
           </div>
+          {arrival!==null&&<div className="chapter-arrival" role="status">
+            <LineArt id={chapterArt[arrival]} size={46}/>
+            <div><small>CHAPTER {String(arrival+1).padStart(2,'0')}</small>
+              <strong>{eras[arrival]}</strong>{chapterTitle(arrival)}</div>
+            <button onClick={()=>setArrival(null)}>Continue</button>
+          </div>}
           <div className="population-panel">
             <div>
               <span className="section-label">YOUR PEOPLE</span>
@@ -559,7 +614,7 @@ export default function Home() {
               <span>
                 {game.settings?.autoGrowth === false
                   ? 'growth paused'
-                  : growthHeld&&game.population<housing(game)?'Grow more food for a 20% buffer':batch>1?'Next '+fmt(batch)+' people':'next person · automatic'}
+                  : reserve(game,'food')&&spendable(game,'food')<workerCost(game)?'Keep '+fmt(reserve(game,'food'))+' food in reserve':growthHeld&&game.population<housing(game)?'Grow more food for a 20% buffer':batch>1?'Next '+fmt(batch)+' people':'next person · automatic'}
               </span>
             </div>
           </div>
@@ -569,6 +624,19 @@ export default function Home() {
               ? game.tech.length?'Time is paused. Resume to continue production.':'Paused. Choose a job on the map, assign workers and press Play.'
               : notice}
           </div>
+          <details className="public-works timeline">
+            <summary><LineArt id="tablets" size={18}/> Civilisation history · {entries.length} milestones · {duration(game.time)}</summary>
+            <div className="civic-row">
+              <select aria-label="History filter" value={historyKind} onChange={e=>setHistoryKind(e.target.value)}>
+                {['All','Chapter','Discovery','Settlement','Survey','Public work','Monument'].map(kind=><option key={kind}>{kind}</option>)}
+              </select>
+              <small>Newest first · simulated time since settlement</small>
+            </div>
+            <ol>{entries.filter(x=>historyKind==='All'||x.kind===historyKind).map((x,i)=>
+              <li key={i}><small>{x.at<0?'Earlier save':duration(x.at)}</small><LineArt id={x.art} size={24}/><span>{x.label}<small>{x.kind}</small></span></li>)}
+            </ol>
+            {historyKind!=='All'&&!entries.some(x=>x.kind===historyKind)&&<p>No milestones of this kind yet.</p>}
+          </details>
           {report&&<section className="public-works return-log" aria-label="Offline progress">
             <button onClick={()=>setReport(null)}>Dismiss</button>
             <strong>While you were away · {report.time} simulated</strong>
@@ -581,7 +649,7 @@ export default function Home() {
           {(['mars','stars'] as const).map(world=>{
             const c=game[world];
             if(!c)return null;
-            const rate=colonyRates(c);
+            const rate=colonyRates(c,built(game,'swarm'));
             const edit=(change:(old:Colony)=>Colony)=>act(g=>g[world]?{...g,[world]:change(g[world]!)}:g);
             const labels={solar:'Solar power',ice:'Ice extraction',oxygen:'Oxygen',crops:'Greenhouses',construction:'Habitats',science:'Research'};
             return <details className="public-works" key={world}>
@@ -610,9 +678,52 @@ export default function Home() {
           })}
           {game.tech.includes('agriculture') && (
             <details id="public-works" className="public-works">
-              <summary><LineArt id="builder" size={20}/> Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'}{progress?' · '+progress.percent+'% built · '+(progress.percent===100?'Awaiting departure':!builders?'Assign builders':!progress.builders?'Project priority off':!progress.fed?'Need food surplus':progress.eta===null?'Waiting for supplies':'~'+duration(progress.eta)+' left'):''} · {availableWorks(game).length} available
+              <summary><LineArt id="builder" size={20}/> Public works · {game.work ? works.find(w=>w.id===game.work)?.name : (game.completed?.length||0)+' built'}{progress?' · '+progress.percent+'% built · '+(progress.percent===100?'Awaiting departure':!builders?'Assign builders':!progress.builders?'Project priority off':!progress.fed?'Need food surplus':progress.eta===null?'Waiting for supplies':'~'+duration(progress.eta)+' left'):''} · {availableWorks(game).length} available{queue.length>0?' · '+queue.length+' queued':''}
                 {!!progress?.short.length&&<span className="slow-work"> · Low supply of {progress.short.map(k=>resources[k].name).join(', ')}</span>}
               </summary>
+              {game.tech.includes('administration')&&<section className="civic-panel">
+                <strong>Construction queue</strong>
+                <p>{game.work?'Now building '+workName(game.work)+'.':'Queue paused.'} Add available projects below. Builders move on when the current project finishes.</p>
+                {queue.map((id,i)=><div key={id} className="civic-row">
+                  <span>{i+1}. {workName(id)}</span>
+                  <button disabled={!i} aria-label={'Move up '+workName(id)} onClick={()=>act(g=>reorder(g,id,'up'))}>↑</button>
+                  <button disabled={i===queue.length-1} aria-label={'Move down '+workName(id)} onClick={()=>act(g=>reorder(g,id,'down'))}>↓</button>
+                  <button onClick={()=>act(g=>reorder(g,id,'remove'))}>Remove</button>
+                </div>)}
+                {!game.work&&queue.length>0&&<button onClick={()=>act(g=>chooseWork(g,queue[0]))}>Resume queue</button>}
+              </section>}
+              {game.tech.includes('stewards')&&!game.tech.includes('administration')&&<p>Discover Administration to queue projects.</p>}
+              {game.tech.includes('stewards')&&<details className="civic-panel">
+                <summary>Institutions &amp; reserves · {Object.values(game.civic?.reserves||{}).filter(Boolean).length} protected</summary>
+                {built(game,'council')?<label>Council priority <select value={game.civic?.focus||''} onChange={e=>{
+                  const focus=e.target.value as Directive;act(g=>policy(g,{focus:focus||undefined}))
+                }}>
+                  <option value="">No priority</option><option value="food">Food jobs +20% base</option>
+                  <option value="industry">Craft jobs +20% base</option><option value="construction">Builders +50% base</option>
+                </select></label>:<p>Build the Council hall to set a settlement priority.</p>}
+                {built(game,'library')&&<label>Great library · +50% practice <select value={game.civic?.research||''} onChange={e=>{
+                  const research=e.target.value;act(g=>policy(g,{research:research||undefined}))
+                }}><option value="">No focus</option>{jobs.filter(j=>unlocked(game,j.tech)&&Object.keys(j.output).length).map(j=>
+                  <option value={j.id} key={j.id}>{j.name}</option>)}</select></label>}
+                {built(game,'guilds')&&<label><input type="checkbox" checked={!!game.civic?.guilds} onChange={()=>act(g=>policy(g,{guilds:!g.civic?.guilds}))}/> Guildhall · release targeted workers when inputs run out and recall them when supplies return.</label>}
+                {built(game,'office')&&<p>Trade office · set a market import target below or schedule expeditions on the World map.</p>}
+                {built(game,'ministry')&&<p>Ministry of industry · delegate a profession in its production method panel.</p>}
+                <h4>Stockpile reserves</h4>
+                <p>{built(game,'treasury')?'Choose how much to keep in storage.':'A granary protects food. Build a Treasury after Accounting to protect other goods.'} Residents and livestock can eat reserved food. Construction, new residents, production, expeditions and trade use the surplus.</p>
+                {reserveKeys.length>0&&<form className="civic-row" onSubmit={e=>{
+                  e.preventDefault();const data=new FormData(e.currentTarget);
+                  const key=String(data.get('key')),amount=Number(data.get('amount'));
+                  act(g=>policy(g,{reserves:{...g.civic?.reserves,[key]:amount}}))
+                }}>
+                  <select name="key" aria-label="Resource to protect">{reserveKeys.map(k=><option key={k} value={k}>{resources[k].name}</option>)}</select>
+                  <input name="amount" aria-label="Reserve amount" required type="number" min="0" max="100000000000" placeholder="Amount"/>
+                  <button>Set reserve</button>
+                </form>}
+                {Object.entries(game.civic?.reserves||{}).filter(([,n])=>n>0).map(([k,n])=><div key={k} className="civic-row">
+                  <span>{resources[k].name} · keep {fmt(n)} · {fmt(spendable(game,k))} available {n>capacity(game,k)?' · above capacity':''}</span>
+                  <button onClick={()=>act(g=>policy(g,{reserves:{...g.civic?.reserves,[k]:0}}))}>Clear</button>
+                </div>)}
+              </details>}
               {game.tech.includes('stewards') && (
                 <label>New arrivals{' '}
                   <select value={game.preferred||''} onChange={e=>{
@@ -639,7 +750,8 @@ export default function Home() {
                 const data=new FormData(e.currentTarget);
                 const from=String(data.get('from')),to=String(data.get('to')),reserve=Number(data.get('reserve'));
                 if(from===to){window.alert('Choose two different goods.');return}
-                act(g=>({...g,trade:{from,to,reserve}}));
+                const target=Number(data.get('target'));
+                act(g=>({...g,trade:{from,to,reserve},...(built(g,'office')?{civic:{...g.civic,importTarget:target}}:{})}));
               }}>
                 <strong>Market · {game.trade?resources[game.trade.from].name+' → '+resources[game.trade.to].name:'No route'}</strong>
                 <small>Each import costs 0.1 freight plus the export price shown below. Up to one import per second. Keep a smaller reserve to trade small hauls.</small>
@@ -647,6 +759,7 @@ export default function Home() {
                   {(i?tradeGoods:[...tradeGoods,...luxuries.filter(k=>visibleConcepts(game).has(k)||game.trade?.from===k)]).map(k=><option key={k} value={k}>{resources[k].name}{i?'':' · '+exportCost(k)+' per import'}</option>)}
                 </select></label>)}
                 <label>Keep in reserve <input type="number" name="reserve" min="0" max="100000000000" defaultValue={game.trade?.reserve??0}/></label>
+                {built(game,'office')&&<label>Import until stock reaches <input type="number" name="target" min="0" max="100000000000" defaultValue={game.civic?.importTarget||0}/> (0 for full storage)</label>}
                 <button type="submit">Set trade route</button>
                 {game.trade&&<button type="button" onClick={()=>act(g=>({...g,trade:undefined}))}>Stop trading</button>}
               </form>}
@@ -659,12 +772,15 @@ export default function Home() {
               </div>
               <BuilderFocus game={game} onChange={setGame}/>
               <p>Builders stay assigned when work stops. Switching projects saves progress. Construction uses materials together and needs positive food production.</p>
-              {availableWorks(game).sort((a,b)=>Number(b.id===game.work)-Number(a.id===game.work)).map(w=>(
+              <div className="civic-row">{['All','Monuments','Institutions'].map(label=>
+                <button key={label} aria-pressed={projectFilter===label} onClick={()=>setProjectFilter(label)}>{label}</button>)}</div>
+              {availableWorks(game).filter(w=>w.id===game.work||projectFilter==='All'||(projectFilter==='Monuments'?monuments.includes(w.id):['council','treasury','guilds','office','ministry','granary','archive','market','network','library'].includes(w.id))).sort((a,b)=>Number(b.id===game.work)-Number(a.id===game.work)).map(w=>(
                 <section key={w.id}>
                   <LineArt id={w.id} size={32}/> <button onClick={()=>act(g=>chooseWork(g,g.work===w.id?'':w.id))}>
                     {game.work===w.id?'Pause':game.delivered?.[w.id]?'Resume':'Start'} · {w.name}
                   </button>
-                  <p>{w.effect}</p>
+                  {game.tech.includes('administration')&&game.work!==w.id&&<button disabled={queue.includes(w.id)} onClick={()=>act(g=>enqueue(g,w.id))}>{queue.includes(w.id)?'Queued · '+(queue.indexOf(w.id)+1):game.work||queue.length?'+ Queue':'Start queue'}</button>}
+                  <p>{monuments.includes(w.id)&&<strong className="landmark-label">Monument · </strong>}{w.effect}</p>
                   <div><progress aria-label="Labour" value={workFraction(game,w)} max={1}/> Labour {fmt(workFraction(game,w)*labourCost(w))} / {fmt(labourCost(w))}</div>
                   {game.work===w.id&&progress&&<p className="build-rate">
                     {game.paused?'When resumed · ':''}
@@ -680,12 +796,14 @@ export default function Home() {
                     const paid=game.delivered?.[w.id]?.[k]||0;
                     return <div key={k}><progress value={paid} max={amount} aria-label={resources[k].name}/> {resources[k].name} {fmt(paid)} / {fmt(amount)}
                       {w.id===game.work&&progress&&paid<amount&&<small> · {Number((progress.used[k]||0).toFixed(3))}/s</small>}
-                      {w.id===game.work&&progress?.short.includes(k)&&<small className="slow-work"> · Short supply{jobs.some(j=>j.output[k])?' · Check '+jobs.find(j=>j.output[k])?.name:''}</small>}
+                      {w.id===game.work&&progress?.short.includes(k)&&<small className="slow-work"> · {reserve(game,k)?'At reserve':'Short supply'}{jobs.some(j=>j.output[k])?' · Check '+jobs.find(j=>j.output[k])?.name:''}</small>}
                     </div>
                   })}
                 </section>
               ))}
-              {works.filter(w=>game.completed?.includes(w.id)).map(w=><p key={w.id}>✓ {w.name} · {w.effect}</p>)}
+              <details className="civic-panel"><summary>Completed works · {game.completed?.length||0}</summary>
+                {works.filter(w=>game.completed?.includes(w.id)).map(w=><p key={w.id}><LineArt id={w.id} size={20}/> {w.name} · {w.effect}</p>)}
+              </details>
             </details>
           )}
           {help && (
