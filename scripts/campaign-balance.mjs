@@ -1,7 +1,7 @@
-import {foodBalance,environment,farmPriority,stockList,sendScouts,invest,configureCamp,regionalPeople,idlePeople,advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
+import {housing,foodBalance,environment,farmPriority,stockList,sendScouts,invest,configureCamp,regionalPeople,idlePeople,advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
 import {pathToFileURL} from 'node:url'
 
-export function campaign(seed,expand=false,upgrade=false,specialise=false){
+export function campaign(seed,expand=false,upgrade=false,specialise=false,sheltersFirst=false){
  let g=initialState();g.paused=false;g.randomSeed=seed;g.worldSeed=seed;g.workers={hunter:2,gatherer:3}
  const times={}
  for(let t=10;t<=60000;t+=10){
@@ -10,7 +10,7 @@ export function campaign(seed,expand=false,upgrade=false,specialise=false){
   g=advance(g,10)
   const seen=visibleConcepts(g)
   // Keep a production surplus as new specialists and settlers arrive.
-  const surplus=!g.workers.builder ? .35 :
+  const surplus=!g.workers.builder ? 1 :
     g.tech.includes('city') ? 2+g.population*.23 : 1+g.population*.07
   // Bound the simulation's farm crew once the economy can fund all projects.
   while((g.workers.farmer||0)<250 && idlePeople(g)>0 && foodBalance(g,false)<surplus){
@@ -21,6 +21,18 @@ export function campaign(seed,expand=false,upgrade=false,specialise=false){
     if(next===g)break
     g=next
   }
+  // At capacity, free a worker for the first missing shelter trade if safe.
+  if(g.population>=housing(g)&&!idlePeople(g)){
+    const task=['woodcutter','knapper','hideworker','builder'].find(id=>seen.has(id)&&!g.workers[id])
+    if(task)for(const id of ['gatherer','hunter','fisher']){
+      if((g.workers[id]||0)<2)continue
+      const next=assign(g,id,-1)
+      if(foodBalance(next,false)>.05){g=assign(next,task,1);break}
+    }
+  }
+  if(g.population>=50)times.fifty??=t
+  if(t===1800)times.populationAt30min=g.population
+  if(sheltersFirst)g.construction.shelters={weight:g.population<50?4:2}
   const targets={builder:8,hunter:3,farmer:10,scribe:3,claydigger:2,miner:6,burner:4,woodcutter:expand?10:7,scholar:2,smith:4,steelworker:4,smelter:2,collier:6,carter:4,generator:upgrade?8:5,technician:3,programmer:3,wright:3,chemist:4,pilot:4}
   for(const id of ['woodcutter','knapper','hideworker','builder','fibrecollector','cordmaker','farmer','fisher','hearthkeeper','claydigger','potter','tanner','animalkeeper','miner','burner','smelter','tinwasher','founder','scribe','hunter','smith','carter','scholar','wright','collier','steelworker','generator','technician','programmer','chemist','pilot']){
    const goal=g.tech.includes('city')?(targets[id]||1):expand&&id==='woodcutter'&&g.population>=25?3:1
@@ -80,7 +92,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  console.log(technologies.length,'discoveries. Times in simulated seconds.')
  for(let seed=1;seed<=8;seed++){
   const expand=process.argv.includes('--world')
-  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0,expand,process.argv.includes('--upgrade'),process.argv.includes('--specialise'))
+  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0,expand,process.argv.includes('--upgrade'),process.argv.includes('--specialise'),process.argv.includes('--shelters-first'))
   console.log(seed,times,g.population,regionalPeople(g),validSave(g))
   if((expand&&(!times.firstCamp||!times.ocean))||!times.stars||!validSave(g)||technologies.some(t=>!g.tech.includes(t.id)&&
     ((expand&&process.argv.includes('--specialise'))||!['shearing','milking','saddles'].includes(t.id))))process.exitCode=1

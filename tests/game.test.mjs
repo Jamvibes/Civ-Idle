@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   initialState as pausedInitialState,
   percentChange, assign, setOrder,
-  recruit,
+  populationGrowth,
   advance,
   build,
   capacity,
@@ -27,17 +27,24 @@ test('assignments preserve population and prevent locked or negative jobs', () =
     5,
   );
 });
-test('recruitment spends food once and respects housing', () => {
-  let g = initialState();
-  g.stock.food = 35;
-  g = recruit(g);
-  assert.equal(g.population, 6);
-  assert.equal(g.stock.food, 5);
-  assert.equal(recruit(g), g);
-  g.population = 10;
-  g.stock.food = 500;
-  assert.equal(recruit(g), g);
-});
+test('food attracts migrants without buying residents and housing limits parties',()=>{
+  const g=initialState()
+  g.workers={hunter:5}
+  g.stock.food=100
+  g.migrationProgress=.99
+  const flow=populationGrowth(g)
+  assert.equal(flow.group,2)
+  assert.equal(flow.migrants,true)
+  const next=advance(g,1)
+  assert.equal(next.population,7)
+  assert.equal(next.activity.migrants,2)
+  assert.ok(Math.abs(next.stock.food-102)<1e-8)
+  assert.deepEqual(next.workers,g.workers)
+  const village={...g,population:9,workers:{hunter:9}}
+  assert.equal(populationGrowth(village).group,1)
+  assert.equal(advance(village,1).population,10)
+  assert.equal(populationGrowth({...village,population:10}).reason,'housing')
+})
 test('processing stops without inputs, never produces negative stocks', () => {
   let g = initialState();
   g.settings = { showHuntingGuide: true, autoGrowth: false };
@@ -297,17 +304,24 @@ test('fallen branches reveal wood before the collector; spending wood keeps it r
   assert.equal(visibleConcepts(hunted).has('woodcutter'), false);
 });
 
-test('automatic growth spends increasing thresholds, retains excess and leaves people unassigned', () => {
-  const g = initialState();
-  g.stock.food = 69.25;
-  const next = advance(g, 1);
-  assert.equal(next.population, 7);
-  assert.ok(Math.abs(next.stock.food - 1.25) < 1e-8);
-  assert.deepEqual(next.workers, g.workers);
-  assert.equal(g.population, 5);
-});
-
-test('automatic growth respects threshold, pause setting and population capacity', () => {
+test('a stockpile alone cannot support growth and both clocks freeze when blocked',()=>{
+  const g=initialState()
+  g.stock.food=400
+  g.migrationProgress=.9;g.naturalProgress=.95
+  assert.equal(populationGrowth(g).reason,'food')
+  for(const blocked of [g,{...g,paused:true,workers:{hunter:5}},
+      {...g,workers:{hunter:5},settings:{...g.settings,autoGrowth:false}},
+      {...g,workers:{hunter:10},population:10}]){
+    const n=advance(blocked,30)
+    assert.equal(n.population,blocked.population)
+    assert.equal(n.migrationProgress,.9)
+    assert.equal(n.naturalProgress,.95)
+  }
+  assert.ok(!validSave({...g,naturalProgress:1}))
+  assert.ok(!validSave({...g,migrationProgress:-.1}))
+  assert.ok(validSave(g))
+})
+test('automatic growth respects supply, pause setting and population capacity', () => {
   const g = initialState();
   g.stock.food = 19;
   assert.equal(advance(g, 1).population, 5);
@@ -805,8 +819,9 @@ test('record keeping requires 25 people, tablets and a hall, then staffing is op
  assert.ok(!advance({...g,completed:[]},1).tech.includes('stewards'))
  const n=advance(g,1)
  assert.ok(n.tech.includes('stewards'))
- n.stock.food=340
- assert.deepEqual(advance(n,1).workers,g.workers)
+ n.workers={hunter:1,farmer:20};n.tech.push('agriculture','plough','selection','sickles','surplus');n.migrationProgress=.999
+ n.stock.food=120
+ assert.deepEqual(advance(n,1).workers,n.workers)
  n.preferred='gatherer'
  const later=advance(n,1)
  assert.equal(later.population,27)
@@ -867,7 +882,7 @@ test('deep mining needs simultaneous practice',()=>{
  assert.ok(advance(n,121).tech.includes('deepMining'))
 })
 
-import {chooseMethod,methodFor,experimentHint,newColony,changeCrew,developColony,colonyRates,growthBatch} from '../lib/game.ts'
+import {chooseMethod,methodFor,experimentHint,newColony,changeCrew,developColony,colonyRates} from '../lib/game.ts'
 
 test('team experiments provide a partial clue and stop when the team splits',()=>{
  const g=stable();g.workers={hunter:3};g.tech=['tracking']
@@ -894,7 +909,7 @@ test('tractor work uses inputs, switches back and preserves the manual harvest d
 test('nation-scale growth uses batches, respects capacity and survives a save',()=>{
  const g=stable();g.tech=['city','agriculture'];g.completed=['network']
  g.population=9_999_999_900;g.workers={farmer:8_000_000_000};g.settings.autoGrowth=true
- assert.equal(growthBatch(g),100)
+ assert.equal(populationGrowth(g).beds,100)
  const n=advance(g,1)
  assert.equal(n.population,10_000_000_000)
  assert.ok(validSave(JSON.parse(JSON.stringify(n))))
@@ -1556,7 +1571,7 @@ test('Administration queue preserves partial progress, respects pause and comple
  assert.deepEqual(advance(JSON.parse(JSON.stringify(advance(resumed,200))),520),n)
  assert.ok(!validSave({...n,civic:{queue:['circle']}}))
 })
-test('reserves protect production, builders, surveys and growth while residents eat',()=>{
+test('reserves protect production, builders and surveys while residents eat',()=>{
  let g=stable()
  g.tech=['tracking','agriculture','pits','stewards']
  assert.equal(policy(g,{reserves:{wood:1}}),g)
@@ -1565,7 +1580,7 @@ test('reserves protect production, builders, surveys and growth while residents 
  g=policy(g,{reserves:{wood:10,food:48}})
  assert.equal(spendable(g,'wood'),1)
  assert.equal(sendScouts(g,'bend'),g)
- assert.equal(recruit(g),g)
+ assert.equal(populationGrowth(g).reason,"disabled")
  g.workers={hunter:1,burner:1,builder:3}
  const n=advance(chooseWork(g,'granary2'),30)
  assert.ok(Math.abs(n.stock.wood-10)<1e-8)
@@ -1629,19 +1644,33 @@ test('monuments affect travel, plots, construction, logistics and orbital supply
  assert.equal(colonyRates(newColony(),true).power,1)
 })
 
-test('growth preserves opening costs and approaches the charter cost without exceeding storage',()=>{
- const g=stable()
- assert.equal(artGame.workerCost(g),30)
- g.population=15
- assert.equal(artGame.workerCost(g),94)
- g.population=50
- assert.equal(artGame.workerCost(g),300)
- g.tech=['agriculture']
- assert.equal(artGame.workerCost(g),150)
- for(let n=5;n<=200;n++){
-   g.population=n
-   assert.ok(artGame.workerCost(g)<=150&&artGame.workerCost(g)<=capacity(g,'food'))
- }
+test('natural growth scales with population and discoveries, migration fades with size',()=>{
+ const g=initialState()
+ g.workers={hunter:5}
+ const base=populationGrowth(g)
+ assert.equal(base.natural,.16)
+ const big={...g,population:100,tech:['spearmaking'],workers:{hunter:100},completed:['square']}
+ assert.equal(populationGrowth(big).natural,20*base.natural)
+ assert.ok(populationGrowth(big).waves<base.waves)
+ const settled={...g,shelters:1,tech:['fire','agriculture','pottery','medicine','preservation']}
+ assert.ok(Math.abs(populationGrowth(settled).natural-2.05*base.natural)<1e-9)
+ assert.equal(artGame.housing(settled),14)
+ assert.ok(populationGrowth(settled).waves>base.waves)
+})
+test('simultaneous arrivals respect the final bed and both clocks resume from saves',()=>{
+ const g=initialState()
+ g.workers={hunter:9};g.population=9;g.stock.food=100
+ g.naturalProgress=.999;g.migrationProgress=.999
+ const next=advance(g,1)
+ assert.equal(next.population,10)
+ assert.equal(next.activity.naturalGrowth,1)
+ assert.equal(next.activity.migrants,0)
+ assert.ok(next.naturalProgress<.01&&next.migrationProgress<.1)
+ const old=initialState()
+ old.workers={hunter:2,gatherer:3};old.randomSeed=123
+ const part=advance(old,12)
+ assert.ok(part.naturalProgress>0&&part.migrationProgress>0)
+ assert.deepEqual(advance(old,90),advance(JSON.parse(JSON.stringify(part)),78))
 })
 test('established farming villages cross 50 with housing and sustainable food, even after reloading',()=>{
  let g=stable()
@@ -1650,7 +1679,7 @@ test('established farming villages cross 50 with housing and sustainable food, e
  assert.equal(artGame.housing(g),57)
  assert.equal(advance(g,1).population,50)
  g.workers={farmer:30}
- assert.equal(advance(g,1).population,51)
+ assert.ok(advance(g,60).population>50)
  const n=advance(g,300)
  assert.equal(n.population,57)
  assert.deepEqual(n,advance(JSON.parse(JSON.stringify(advance(g,120))),180))

@@ -1,5 +1,7 @@
 export type Expedition = {id:string;left:number;team?:number};
 export type Game = {
+  naturalProgress?:number;
+  migrationProgress?:number;
   civic?:Civic;
   history?:Record<string,number>;
   worldSeed?:number;
@@ -1158,7 +1160,7 @@ export const technologies: Tech[] = [
       "wood": 25,
       "stone": 10
     },
-    "description": "Assign hearth keepers to burn wood for heat. Cooking uses 1 heat/s per food worker and provides up to +20% food. Without fuel, ordinary food production continues."
+    "description": "Fire adds two camp spaces and attracts migrants. Assign hearth keepers to burn wood for heat. Cooking uses 1 heat/s per food worker and provides up to +20% food. Without fuel, ordinary food production continues."
   },
   {
     "id": "pottery",
@@ -2170,7 +2172,6 @@ export function chooseMethod(g:Game,role:string,id:string){
 const districts:[string,number][]=[['network',10_000_000_000],['grid',100_000_000],['railway',1_000_000],
   ['cathedral',100_000],['library',10_000],['roads',1000],['square',200]];
 export const districtSize=(g:Game)=>districts.find(([id])=>built(g,id))?.[1]||0;
-export const growthBatch=(g:Game)=>Math.max(1,Math.min(housing(g)-g.population,Math.floor(g.population/100)));
 export function experimentHint(g:Game){
   for(const t of technologies){
     if(g.tech.includes(t.id)||!t.requires.every(id=>g.tech.includes(id)))continue;
@@ -2423,6 +2424,7 @@ export function validSave(value: unknown): value is Game {
   const count = (n: unknown) =>
     typeof n === 'number' && Number.isFinite(n) && n >= 0;
   return (
+    [g.naturalProgress,g.migrationProgress].every(n=>n===undefined||(count(n)&&n<1)) &&
     g.version === 1 && (g.geography===undefined||g.geography===2) &&
     Array.isArray(g.tech) &&
     (g.construction===undefined||!!g.construction&&typeof g.construction==='object'&&!Array.isArray(g.construction)&&
@@ -2548,7 +2550,7 @@ export const unlocked = (g: Game, t?: string) =>
 export const shelterBeds=(g:Game)=>knows(g,'community')?3:2;
 export const shelterCapacity=(g:Game)=>(g.shelters||0)*shelterBeds(g)+(g.upgradedShelters||0)*2;
 export const housing = (g: Game) => Math.min(10_000_000_000,Math.max(districtSize(g),
-  10 + (knows(g,'city')?25:0) + (found(g,'spring') ? 2 : 0) +
+  10 + (knows(g,'fire')?2:0) + (knows(g,'city')?25:0) + (found(g,'spring') ? 2 : 0) +
   shelterCapacity(g) +
   g.buildings.home * 5 +
   (g.tech.includes('community') ? 5 : 0)));
@@ -2558,23 +2560,66 @@ export const capacity = (g: Game, _k: string) =>
   Math.floor(g.stock.pottery || 0) * 2 +
   (g.legacyStorage || 0) +
   (knows(g,'basketry') ? 100 : 0) + (knows(g,'preservation') ? 300 : 0));
-// Keep the original five-person opening. Beyond 15 residents, farmed
-// settlements approach the charter rate gradually, without a storage wall.
-export function workerCost(g:Game){
-  if(knows(g,'city'))return 150*growthBatch(g);
-  if(g.population<=15)return Math.ceil(30*1.12**(g.population-5));
-  const farming=knows(g,'agriculture');
-  return Math.min(farming?150:300,Math.ceil(94+(g.population-15)*(farming?1.6:6)));
-}
-// Saves from before the subsistence update retain their original food budget.
+// Food is ongoing upkeep. Stored food attracts larger parties without being spent.
 export function ration(g:Game){return g.settings?.subsistence ? .8 : .15}
+function foodMargin(g:Game){
+  return knows(g,'city')?Math.max(1,g.population*ration(g)*.2):.15;
+}
 export function growthShortfall(g:Game){
-  const city=knows(g,'city');
-  if(!city&&g.population<30)return 0;
-  const buffer=city?Math.max(1,g.population*ration(g)*.2):.15;
-  // Check the larger village, including longer trips and newly opened plots.
-  const next={...g,paused:false,population:g.population+growthBatch(g)};
-  return Math.max(0,buffer-foodBalance(next,false));
+  // Include the next resident's longer foraging trips and any new plots.
+  const next={...g,paused:false,population:g.population+1};
+  return Math.max(0,foodMargin(g)-foodBalance(next,false));
+}
+
+export function populationGrowth(g:Game){
+  const beds=Math.max(0,housing(g)-g.population);
+  const deficit=beds?growthShortfall(g):0;
+  const reason=g.settings?.autoGrowth===false?'disabled':!beds?'housing':
+    deficit>1e-9?'food':g.paused?'paused':null;
+  const births=g.naturalProgress??0, journey=g.migrationProgress??0;
+  const bonus=(knows(g,'fire')?.10:0)+(g.shelters? .15:0)+
+    (knows(g,'agriculture')?.30:0)+(knows(g,'preservation')?.15:0)+
+    (knows(g,'pottery')?.05:0)+(knows(g,'medicine')?.30:0);
+  const natural=reason?0:g.population*.032*(1+bonus);
+  const upkeep=g.population*ration(g);
+  const net=reason?0:foodBalance(g,false);
+  const pantry=Math.min(1,(g.stock.food||0)/(upkeep*10));
+  const attraction=1+(knows(g,'fire')?.15:0)+(g.shelters? .2:0)+
+    (knows(g,'agriculture')?.25:0)+Math.min(.5,net/upkeep);
+  // Parties arrive at intervals. Natural growth eventually overtakes migration.
+  const waves=reason?0:1.35*attraction/(1+g.population/60);
+  let group=reason?0:Math.min(beds,1+Math.floor(2*pantry));
+  while(group>1&&foodBalance({...g,population:g.population+group},false)<foodMargin(g)-1e-9)group--;
+  const naturalETA=natural?(1-births)*60/natural:Infinity;
+  const migrantETA=waves?(1-journey)*60/waves:Infinity;
+  const migrants=migrantETA<naturalETA;
+  return {reason,beds,deficit,net,bonus,natural,waves,group,migration:waves*group,
+    eta:Math.min(naturalETA,migrantETA),migrants,progress:reason?Math.max(births,journey):migrants?journey:births};
+}
+
+function growPopulation(g:Game,dt:number){
+  if(g.settings?.autoGrowth===false||g.population>=housing(g))return;
+  const flow=populationGrowth(g);
+  if(flow.reason)return;
+  const natural=(g.naturalProgress??0)+flow.natural*dt/60;
+  const journey=(g.migrationProgress??0)+flow.waves*dt/60;
+  const births=Math.floor(natural);
+  const arrivals=journey>=1?flow.group:0;
+  g.naturalProgress=natural-births;
+  g.migrationProgress=journey%1;
+  if(!births&&!arrivals)return;
+  // Batch large populations in constant time. Below 50, wild yields vary with
+  // population, so recheck the combined group when both sources coincide.
+  const available=Math.floor((flow.net-foodMargin(g)+1e-9)/ration(g));
+  let count=Math.min(births+arrivals,flow.beds,Math.max(1,available));
+  if(g.population<50)while(count>1&&foodBalance({...g,population:g.population+count},false)<foodMargin(g)-1e-9)count--;
+  g.population+=count;
+  g.activity??={};
+  const born=Math.min(count,births);
+  g.activity.naturalGrowth=(g.activity.naturalGrowth||0)+born;
+  g.activity.migrants=(g.activity.migrants||0)+count-born;
+  if(g.preferred&&knows(g,'stewards'))
+    g.workers[g.preferred]=(g.workers[g.preferred]||0)+count;
 }
 export const buildingCost = (
   g: Game,
@@ -2606,12 +2651,6 @@ export function assign(g: Game, id: string, delta: number) {
     idlePeople(g);
   if (n + delta < 0 || delta > free) return g;
   return { ...g, workers: { ...g.workers, [id]: n + delta } };
-}
-export function recruit(g: Game) {
-  const n = structuredClone(g);
-  if (n.population >= housing(n) || !pay(n, { food: workerCost(n) })) return g;
-  n.population+=growthBatch(n);
-  return n;
 }
 export function discoveryProgress(g: Game, key: string) {
   return (g.produced ?? g.stock)[key] || 0;
@@ -3216,16 +3255,7 @@ export function advance(g: Game, seconds: number) {
       planLabour(n);
     }
     step(n, dt);
-    if (n.settings?.autoGrowth !== false)
-      while (n.population < housing(n) && spendable(n,'food') >= workerCost(n)) {
-        const batch=growthBatch(n);
-        if(growthShortfall(n)>1e-9)break;
-        n.stock.food -= workerCost(n);
-        n.population+=batch;
-        if(n.preferred && knows(n,'stewards')){
-          n.workers[n.preferred]=(n.workers[n.preferred]||0)+batch;
-        }
-      }
+    growPopulation(n,dt);
     if(n.population>previousPop){
       for(let mark=10;mark<=n.population;mark*=10)
         if(previousPop<mark)(n.history??={})['people/'+mark]??=n.time;
@@ -3329,8 +3359,10 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
         ? 'Population capacity reached—prioritise shelters in Builders.'
         : 'Your camp has reached its population capacity.',
     );
-  if(g.population<housing(g)&&g.settings?.autoGrowth!==false&&growthShortfall(g)>1e-9)
-    add('food','Growth needs another '+(Math.ceil(growthShortfall(g)*100)/100)+' food/s before cooking. Assign more food producers.');
+  if(g.population<housing(g)&&g.settings?.autoGrowth!==false&&(!g.paused||g.time>0)){
+    const deficit=growthShortfall(g);
+    if(deficit>1e-9)add('food','Growth needs another '+(Math.ceil(deficit*100)/100)+' food/s before cooking. Assign more food producers.');
+  }
   if(g.camps){
     const report=tradeReport(g);
     for(const d of atlas(g)){

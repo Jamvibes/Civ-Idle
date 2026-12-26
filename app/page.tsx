@@ -42,7 +42,7 @@ import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
   type Directive, chronicle, monuments, workName, policy, enqueue, reorder, reserve, canReserve, spendable, tradeReport, identity, localFinds, currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
-  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, ration, foodBalance, growthShortfall, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
+  developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, ration, foodBalance, populationGrowth, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
   jobs,
@@ -53,7 +53,6 @@ import {
   assign,
   visibleConcepts,
   ratePreview,
-  workerCost,
   housing,
   capacity,
   unlocked,
@@ -78,7 +77,12 @@ function awayReport(before:Game,after:Game){
   const newEra=Math.max(0,...technologies.filter(t=>after.tech.includes(t.id)).map(t=>t.era));
   if(newEra>oldEra)notes.push('Entered '+eras[newEra]);
   const delta=after.population-before.population;
-  if(delta)notes.push('Population '+(delta>0?'+':'')+fmt(delta));
+  const arrivals=(after.activity?.migrants||0)-(before.activity?.migrants||0);
+  const births=(after.activity?.naturalGrowth||0)-(before.activity?.naturalGrowth||0);
+  if(delta||arrivals||births)notes.push('Population '+(delta>0?'+':'')+fmt(delta)+
+    (births||arrivals?' · '+fmt(births)+' natural increase · '+fmt(arrivals)+' from migration':'')+
+    (births+arrivals>delta?' · '+fmt(births+arrivals-delta)+' departed':''));
+
   const stock=Object.keys(resources).map(k=>({k,d:after.stock[k]-(before.stock[k]||0)}))
     .filter(x=>Math.abs(x.d)>=1).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d)).slice(0,4);
   if(stock.length)notes.push(stock.map(({k,d})=>resources[k].name+' '+(d>0?'+':'')+fmt(d)).join(' · '));
@@ -128,7 +132,12 @@ export default function Home() {
   const [restartOpen, setRestartOpen] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState('');
-  const [tab,setTab]=useState('workers');
+  const [tab,changeTab]=useState('workers');
+  const [stockFocus,setStockFocus]=useState<{id:string}|null>(null);
+  function setTab(value:string){
+    setStockFocus(null);
+    changeTab(value);
+  }
   const [mapSession, setMapSession] = useState(0);
   const showHuntingGuide = game.settings?.showHuntingGuide ?? true;
   const setHuntingGuide = (show: boolean) =>
@@ -313,20 +322,19 @@ export default function Home() {
   const options=surveyRoutes(game);
   const trips=expeditions(game);
   const queue=game.civic?.queue||[];
-  const reserveKeys=Object.keys(resources).filter(k=>canReserve(game,k)&&visibleConcepts(game).has(k));
+  const revealed=visibleConcepts(game);
+  const reserveKeys=Object.keys(resources).filter(k=>canReserve(game,k)&&revealed.has(k));
   const entries=chronicle(game);
   const builders=game.workers.builder||0;
   const progress=workStatus(game);
   const task=currentTask(game);
   const { rates, blocked } = ratePreview(game);
-  const batch=growthBatch(game);
-  const deficit=growthShortfall(game);
-  const room=game.population<housing(game);
-  const growthHint=game.settings?.autoGrowth===false?'Growth paused':
-    !room?(game.tech.includes('sheltermaking')?'Build shelters in Builders':'Discover shelter-making'):
-    deficit>1e-9?'Need '+(Math.ceil(deficit*100)/100)+' more food/s before cooking':
-    reserve(game,'food')&&spendable(game,'food')<workerCost(game)?fmt(reserve(game,'food'))+' food reserved':
-    batch>1?'Next '+fmt(batch)+' people':'Next person · automatic';
+  const growth=populationGrowth(game);
+  const growthHint=growth.reason==='disabled'?'Enable automatic growth in Settings':
+    growth.reason==='paused'?'Resume to grow':
+    growth.reason==='housing'?(game.tech.includes('sheltermaking')?'Prioritise shelters in Builders':'Discover shelter-making'):
+    growth.reason==='food'?'Need '+(Math.ceil(growth.deficit*100)/100)+' more food/s before cooking':
+    (growth.migrants?growth.group+(growth.group===1?' migrant':' migrants'):'Natural growth')+' in ~'+duration(Math.ceil(growth.eta));
   const hint=experimentHint(game);
   const era = Math.max(
     0,
@@ -437,7 +445,7 @@ export default function Home() {
             <div>
               <label htmlFor="auto-growth">Automatic population growth</label>
               <p>
-                Spend surplus food to welcome new residents. From 30 residents, growth also needs enough ongoing food production.
+                Allow migration and natural growth when beds and food production are available. Switching off preserves progress.
               </p>
             </div>
             <Switch
@@ -542,13 +550,17 @@ export default function Home() {
             THE STOCKPILE <span>PER SECOND</span>
           </div>
           {Object.entries(resources)
-            .filter(([k]) => visibleConcepts(game).has(k))
+            .filter(([k]) => revealed.has(k))
             .map(([k, r]) => (
-              <div className="resource" key={k}>
+              <button className="resource" type="button" key={k}
+                title={'Show sources and uses of '+r.name}
+                aria-label={r.name+' · '+fmt(game.stock[k]||0)+' stored · '+fmt(rates[k]||0)+' per second. Show sources and uses on the settlement map'}
+                aria-pressed={stockFocus?.id===k}
+                onClick={()=>{changeTab('workers');setStockFocus({id:k})}}>
                 <span className="resource-symbol" style={{ color: r.color }}>
                   <LineArt id={k} size={28}/>
                 </span>
-                <div>
+                <span className="resource-amount">
                   <strong>{r.name}</strong>
                   <small>
                     {fmt(game.stock[k] || 0)}{' '}
@@ -556,18 +568,17 @@ export default function Home() {
                   </small>
                   {!!reserve(game,k)&&<small> · {fmt(reserve(game,k))} reserved</small>}
                   <progress aria-label={r.name+" in storage"} max={capacity(game,k)} value={game.stock[k]||0}/>
-                </div>
+                </span>
                 <span
                   className={`rate ${(rates[k] || 0) < 0 ? 'negative' : ''}`}
                 >
                   {rates[k] > 0 ? '+' : ''}
                   {fmt(rates[k] || 0)}
                 </span>
-              </div>
+              </button>
             ))}
           <div className="stock-note">
-            Resources flow between jobs. Keep raw materials coming to feed your
-            workshops.
+            Select a resource to trace its sources and uses on the settlement map.
           </div>
           <div className="section-label">SETTLEMENT RECORD</div>
           <p className="record">
@@ -620,7 +631,8 @@ export default function Home() {
             </div>
             <div className="work-count">
               <strong>
-                {room?`${fmt(spendable(game,'food'))} / ${fmt(workerCost(game))} food`:'At capacity'}
+                {growth.reason==='housing'?'At capacity':growth.reason==='food'?'Food needed':
+                  growth.reason?'Growth paused':'+'+fmt(growth.natural+growth.migration)+'/min'}
               </strong>
               <span>{growthHint}</span>
             </div>
@@ -716,7 +728,7 @@ export default function Home() {
                 {built(game,'office')&&<p>Trade office · set a market import target below or schedule expeditions on the World map.</p>}
                 {built(game,'ministry')&&<p>Ministry of industry · delegate a profession in its production method panel.</p>}
                 <h4>Stockpile reserves</h4>
-                <p>{built(game,'treasury')?'Choose how much to keep in storage.':'A granary protects food. Build a Treasury after Accounting to protect other goods.'} Residents and livestock can eat reserved food. Construction, new residents, production, expeditions and trade use the surplus.</p>
+                <p>{built(game,'treasury')?'Choose how much to keep in storage.':'A granary protects food. Build a Treasury after Accounting to protect other goods.'} Residents and livestock can eat reserved food. Construction, production, expeditions and trade use the surplus.</p>
                 {reserveKeys.length>0&&<form className="civic-row" onSubmit={e=>{
                   e.preventDefault();const data=new FormData(e.currentTarget);
                   const key=String(data.get('key')),amount=Number(data.get('amount'));
@@ -818,14 +830,14 @@ export default function Home() {
               <strong>Build a civilization, one connection at a time.</strong>
               <p>
                 Assign gatherers and hunters for food. Every resident eats {ration(game)} food/s.
-                Agriculture caps the cost of welcoming a new resident at 150 food.
-                From 30 residents, villages need enough production before cooking to feed
-                the next person and keep 0.15 food/s spare. Chartered cities keep a larger buffer.
+                Free beds and reliable food production let your settlement grow. Stored food attracts
+                larger groups of migrants and stays in your stockpile when they arrive. Natural growth
+                increases with population. Select Your people for rates and the next arrival.
                 New residents wait for assignments unless you choose a profession. Add woodcutters, stone
                 collectors and hide workers to develop your village. Discoveries
                 emerge automatically from lifetime production, without spending
                 resources. Jobs continuously consume their listed inputs. Empty
-                inputs slow that job. An empty food stockpile has no penalty.
+                inputs slow that job. A low stockpile attracts smaller groups.
                 Non-food jobs wait until food production exceeds village upkeep
                 and assigned job inputs. Food producers always work. Tool discoveries permanently improve specific jobs.
                 Find territories on the World tab. Scouts temporarily leave the workforce. Outpost residents share the population total and consume food once. Rest crowded hunting, gathering, fishing and forestry areas to restore yields.
@@ -851,6 +863,8 @@ export default function Home() {
             </TabsList>
             <TabsContent value="workers">
               <ConceptMap
+                stockFocus={stockFocus}
+                clearStockFocus={()=>setStockFocus(null)}
                 key={mapSession}
                 game={game}
                 ready={ready}

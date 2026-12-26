@@ -18,15 +18,15 @@ import {
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import {
-  policy, built, jobs, luxuries, exportCost, works, builderSpeed, percentChange, builderUpgrades, workFraction,
+  atlas, policy, built, jobs, luxuries, exportCost, works, builderSpeed, percentChange, builderUpgrades, workFraction,
   resources,
   technologies,
   unlocked,
-  idlePeople, visibleConcepts, teamSize, setOrder, methodOptions, chooseMethod, methodFor, growthBatch,
+  idlePeople, visibleConcepts, teamSize, setOrder, methodOptions, chooseMethod, methodFor, populationGrowth,
   waitingForFood,
   assign,
   capacity,
-  ration, foodWorkforce, workerCost, shelterBeds, shelterCapacity, spendable, growthShortfall,
+  ration, foodWorkforce, shelterBeds, shelterCapacity,
   heatSupply,
   industryNodes,
   productionDetails,
@@ -79,6 +79,8 @@ const defaultPositions: Concept[] = [
 const number = (v: number) =>
   v.toLocaleString('en', { notation:v>=100000?'compact':'standard', maximumFractionDigits: 2 });
 export default function ConceptMap({
+  stockFocus,
+  clearStockFocus,
   game,
   ready,
   blocked,
@@ -86,6 +88,8 @@ export default function ConceptMap({
   showHuntingGuide,
   onDismissGuide,
 }: {
+  stockFocus: {id:string}|null;
+  clearStockFocus: ()=>void;
   showHuntingGuide: boolean;
   onDismissGuide: () => void;
   game: Game;
@@ -93,8 +97,14 @@ export default function ConceptMap({
   blocked: string[];
   onChange: (fn: (g: Game) => Game) => void;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [localSelection, setLocalSelection] = useState<string | null>(null);
+  const selected=stockFocus?.id??localSelection;
+  function setSelected(id:string|null){
+    if(stockFocus)clearStockFocus();
+    setLocalSelection(id);
+  }
   const needs = ready ? settlementNeeds(game) : [];
+  const growth=populationGrowth(game);
   const foodTeam=selected==='population'||selected==='food'?foodWorkforce(game):null;
   const showNeeds = game.settings?.showSettlementNeeds !== false;
   const showSidebar = selected !== null || showHuntingGuide;
@@ -221,11 +231,9 @@ export default function ConceptMap({
     Research:['scribe','tablets','scholar','learning','technician','circuits','programmer','compute']
   }).map(([label,ids])=>({label,members:positions.filter(n=>ids.includes(n.id)&&visible.has(n.id))}))
     .filter(group=>group.members.length>=3);
-  const collapsed=groups.filter(group=>folded.includes(group.label)&&!query.trim()&&category==='all');
-  for(const group of collapsed) for(const node of group.members)visible.delete(node.id);
   const toggle=(label:string)=>{
     setSelected(null);
-    setFolded(prev=>prev.includes(label)?prev.filter(x=>x!==label):[...prev,label]);
+    setFolded(prev=>collapsed.some(g=>g.label===label)?prev.filter(x=>x!==label):[...new Set([...prev,label])]);
   };
   const order=game.orders?.[job?.id||'']||{count:0};
   const product=job?Object.keys(job.output)[0]:'';
@@ -288,7 +296,7 @@ export default function ConceptMap({
         from: 'cooking',
         to: 'food',
         label: `${percentChange(heat.bonus)} food output`,
-        kind: 'output',
+        kind: 'effect',
       },
     );
   if (visible.has('wood'))
@@ -301,7 +309,7 @@ export default function ConceptMap({
   edges.push({
     from: 'food',
     to: 'population',
-    label: `${number(game.population * ration(game))} food/s upkeep · ${number(workerCost(game))} food for ${number(growthBatch(game))} new residents`,
+    label: `${number(game.population * ration(game))} food/s upkeep · ${number(growth.beds)} free beds`,
     kind: 'input',
   });
   if (visible.has('potter'))
@@ -367,10 +375,33 @@ export default function ConceptMap({
     const j = jobs.find((j) => j.id === id);
     return !!j && !unlocked(game, j.tech);
   };
+  // Compute links before folding. Temporarily reveal only groups on this path.
+  const collapsed=groups.filter(group=>folded.includes(group.label)&&!query.trim()&&category==='all'&&
+    !group.members.some(n=>n.id===selected||neighbors.has(n.id)));
+  for(const group of collapsed)for(const node of group.members)visible.delete(node.id);
+  edges=edges.filter(e=>visible.has(e.from)&&visible.has(e.to));
+  const producers=new Set(inputs.filter(e=>e.kind!=='effect').map(e=>e.from));
+  const boosters=new Set(inputs.filter(e=>e.kind==='effect').map(e=>e.from));
+  const users=new Set(outputs.filter(e=>e.kind!=='effect').map(e=>e.to));
+  const effects=new Set(outputs.filter(e=>e.kind==='effect').map(e=>e.to));
+  const outposts=resource&&game.camps?atlas(game).filter(d=>game.camps?.[d.id]?.product===selected):[];
   const shown=positions.filter(n=>visible.has(n.id)||collapsed.some(group=>group.members[0].id===n.id));
   const width=Math.max(480,...shown.map(n=>n.x+92));
   const height=Math.max(420,...shown.map(n=>n.y+92));
   const viewport=useRef<HTMLDivElement>(null);
+  function centreNode(id:string){
+    const node=document.getElementById('concept-'+id);
+    if(!node)return;
+    node.focus({preventScroll:true});
+    node.scrollIntoView({block:'center',inline:'center'});
+  }
+  useEffect(()=>{
+    if(!stockFocus)return;
+    setQuery('');
+    setCategory('all');
+    const handle=requestAnimationFrame(()=>centreNode(stockFocus.id));
+    return ()=>cancelAnimationFrame(handle);
+  },[stockFocus]);
   const results=shown.filter(n=>visible.has(n.id)&&matches(n.id));
   function locate(id:string){
     setSelected(id);
@@ -424,8 +455,8 @@ export default function ConceptMap({
         </div>
       </div>
       {!query.trim()&&category==='all'&&groups.length>0&&<div className="industry-folds">
-        {groups.map(({label})=><button key={label} aria-expanded={!folded.includes(label)} onClick={()=>toggle(label)}>
-          {folded.includes(label)?'+':'−'} {label}
+        {groups.map(({label})=><button key={label} aria-expanded={!collapsed.some(g=>g.label===label)} onClick={()=>toggle(label)}>
+          {collapsed.some(g=>g.label===label)?'+':'−'} {label}
         </button>)}
       </div>}
       {shown.length>5&&<div className="map-search-tools">
@@ -464,6 +495,20 @@ export default function ConceptMap({
           Reset layout
         </button>
         {query.trim()&&results.slice(0,5).map(n=><button key={n.id} onClick={()=>locate(n.id)}>{name(n.id)}</button>)}
+      </div>}
+      {resource&&<div className="resource-trace" aria-label={'Connections for '+resource.name}>
+        <strong>{resource.name}</strong>
+        {[{title:'Produced by',ids:producers,cls:'in-color'},{title:'Used by',ids:users,cls:'out-color'},{title:'Boosted by',ids:boosters,cls:'in-color'}].map(({title,ids,cls})=>
+          ids.size>0&&<div key={title} className={cls}>
+            <span>{title}</span>
+            {[...ids].map(id=><button type="button" key={id} onClick={()=>centreNode(id)}>{name(id)}</button>)}
+          </div>)}
+        {effects.size>0&&<span>Boosts {effects.size} occupations</span>}
+        {outposts.length>0&&<span>Outposts · {outposts.map(d=>d.name).join(', ')}</span>}
+        {game.trade&&[game.trade.from,game.trade.to,'freight'].includes(selected||'')&&
+          <span>Market · {name(game.trade.from)} → {name(game.trade.to)}</span>}
+        {!connected.length&&<span>{luxuries.includes(selected||'')?'Found on expeditions or through outposts':'No local connections discovered yet'}</span>}
+        <button className="clear-trace" type="button" onClick={()=>setSelected(null)} aria-label="Clear resource highlights"><X size={16}/></button>
       </div>}
       <div className={`map-body${showSidebar ? '' : ' map-body-expanded'}`}>
         <div
@@ -535,7 +580,7 @@ export default function ConceptMap({
                       <path
                         d={`M ${a.x + (dx / len) * r} ${a.y + (dy / len) * r} L ${b.x - (dx / len) * r} ${b.y - (dy / len) * r}`}
                         className={`connection ${focus} ${e.kind === 'effect' ? 'effect' : ''} ${selected && focus === 'quiet' ? 'faded' : ''}`}
-                        style={tasks&&!(selected&&focus==='quiet')?{
+                        style={tasks&&!resource&&!(selected&&focus==='quiet')?{
                           stroke:shortage?'#efb371':flow?'#86d3c1':undefined,
                           opacity:shortage||flow?1:.32,
                           strokeWidth:1.6+2.6*flow/Math.max(1,(game.workers.builder||0)*builderSpeed(game))
@@ -568,6 +613,7 @@ export default function ConceptMap({
                   return (
                     <button
                       key={n.id}
+                      data-flow={resource?(producers.has(n.id)?'source':users.has(n.id)?'use':(effects.has(n.id)||boosters.has(n.id))?'effect':undefined):undefined}
                       id={`concept-${n.id}`}
                       className={`concept-node ${['food', 'shelters', 'goats', 'enclosures'].includes(n.id) ? 'food-node' : ''} ${j ? 'work-node' : 'resource-node'} ${n.id === 'population' ? 'people-node' : ''} ${selected === n.id ? 'selected' : ''} ${selected && !neighbors.has(n.id) && selected !== n.id ? 'dimmed' : ''} ${locked ? 'locked' : ''}`}
                       style={
@@ -578,7 +624,7 @@ export default function ConceptMap({
                         } as CSSProperties
                       }
                       aria-pressed={selected === n.id}
-                      aria-label={`${name(n.id)}${locked ? ', locked' : ''}. ${j ? `${game.workers[n.id] || 0} workers` : r ? `${number(game.stock[n.id])} stored` : concepts[n.id]?.summary || `${number(game.population)} settlers`}. Show connections`}
+                      aria-label={`${name(n.id)}${resource&&producers.has(n.id)?', produces '+resource.name:resource&&users.has(n.id)?', uses '+resource.name:''}${locked ? ', locked' : ''}. ${j ? `${game.workers[n.id] || 0} workers` : r ? `${number(game.stock[n.id])} stored` : concepts[n.id]?.summary || `${number(game.population)} settlers`}. Show connections`}
                       data-search-match={filtering ? matches(n.id) : undefined}
                       onPointerDown={(e) => {
                         if (!ready || e.button !== 0) return;
@@ -682,12 +728,16 @@ export default function ConceptMap({
                           }}
                         />
                       )}
+                      {n.id==='population'&&<svg aria-hidden="true" className="arrival-ring" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="48" fill="none" stroke="currentColor" strokeWidth="2.6"
+                          pathLength="100" strokeDasharray={`${growth.progress*100} 100`} transform="rotate(-90 50 50)"/>
+                      </svg>}
                       {n.id === 'food' && (
                         <span
                           aria-hidden="true"
                           className="food-growth-fill"
                           style={{
-                            height: `${Math.min(100, (spendable(game,'food') / workerCost(game)) * 100)}%`,
+                            height: `${Math.min(100, (game.stock.food / capacity(game,'food')) * 100)}%`,
                           }}
                         />
                       )}
@@ -700,7 +750,7 @@ export default function ConceptMap({
                             ? `${number(game.workers[n.id] || 0)} ${(n.id==='builder')||waitingForFood(game, n.id) ? 'assigned' : 'working'}`
                             : r
                               ? n.id === 'food'
-                                ? `${number(spendable(game,'food'))} / ${number(workerCost(game))}`
+                                ? `${number(game.stock.food)} / ${number(capacity(game,'food'))}`
                                 : number(game.stock[n.id])
                               : concepts[n.id]?.summary ||
                                 `${number(game.population)} settlers`}
@@ -722,6 +772,7 @@ export default function ConceptMap({
         </div>
         {showSidebar && (
           <aside
+            key={selected}
             className="concept-detail"
             aria-label="Selected concept details"
           >
@@ -739,7 +790,7 @@ export default function ConceptMap({
                   <h3>Choose a first job.</h3>
                   <p>
                     Assign people with the slider. Hunters bring back hides. Gatherers find grain and wood. Both supply food.
-                    {game.settings?.subsistence&&' Start with two hunters and two gatherers. A fifth food worker speeds up growth.'}
+                    {game.settings?.subsistence&&' Start with two hunters and three gatherers to attract your first migrant.'}
                   </p>
                   <button onClick={() => locate('hunter')}>
                     <LineArt id="hunter" size={23}/> Hunter <ArrowRight size={17} />
@@ -786,22 +837,33 @@ export default function ConceptMap({
                       ? `${number(game.stock[selected])} stored / ${number(capacity(game, selected))} capacity.`
                       : 'Food sustains the village and welcomes new settlers. Assign idle people to the work your village needs.')}
                 </p>
+                {selected==='population'&&<section className="connection-group">
+                  <h4>Population growth</h4>
+                  <p>{number(game.population)} of {number(housing(game))} places filled · {number(growth.beds)} free</p>
+                  <p><strong>{growth.reason==='disabled'?'Automatic growth is off in Settings.':
+                    growth.reason==='housing'?'No free beds. Prioritise shelters or expand regional housing.':
+                    growth.reason==='food'?'Produce another '+number(Math.ceil(growth.deficit*100)/100)+' food/s before cooking.':
+                    growth.reason==='paused'?'Resume to continue growing.':
+                    (growth.migrants?growth.group+(growth.group===1?' migrant':' migrants'):'Natural growth')+' in about '+Math.ceil(growth.eta)+'s'}</strong></p>
+                  <div className="growth-rates">
+                    <span>Natural growth</span><b>+{number(growth.natural)}/min</b>
+                    <span>Migration</span><b>+{number(growth.migration)}/min</b>
+                    <span>Total estimate</span><b>+{number(growth.natural+growth.migration)}/min</b>
+                  </div>
+                  <p>Natural growth starts at 3.2% of population per minute{growth.bonus>0?' ('+percentChange(growth.bonus)+' from shelter and discoveries)':''}. The ring tracks the next arrival.</p>
+                  <p>Five seconds of food in storage attracts up to two migrants. Ten seconds attracts up to three. Arrivals need free beds and leave the stockpile intact.</p>
+                  <p>Fire, shelters and agriculture attract groups more often. As the settlement grows, migration slows.</p>
+                  <p>{game.tech.includes('city')?'Cities keep a buffer of 20% of current upkeep or 1 food/s, whichever is larger.':'Keep 0.15 food/s spare after feeding the next resident, before cooking.'}</p>
+                </section>}
                 {foodTeam&&<section className="connection-group">
                   <h4>Feeding the settlement</h4>
                   <p>{foodTeam.workers} of {foodTeam.home} people at home work on food ({foodTeam.share}%). Each resident eats {ration(game)} food/s.</p>
+                  <p>{number(foodTeam.net+game.population*ration(game))} food/s after other uses · {number(game.population*ration(game))} food/s upkeep</p>
                   <p>{number(Math.abs(foodTeam.net))} food/s {foodTeam.net<0?'shortfall':'surplus'} before cooking.
                     {foodTeam.net<=1e-9?' Assign more food workers to keep other jobs running.':''}</p>
                   {game.settings?.subsistence&&<p>Hand processing uses 55% of extra harvest from manual bonuses. Powered methods keep their full bonus.</p>}
                   {game.settings?.subsistence&&<p>Above 15 residents, longer trips reduce wild food by 1% per additional person, up to 35%. Farm harvests are unaffected.</p>}
                   {game.settings?.subsistence&&game.tech.includes('agriculture')&&<p>Every three residents add one fertile plot.</p>}
-                </section>}
-                {selected==='population'&&<section className="connection-group">
-                  <h4>Population growth</h4>
-                  <p>{game.population} of {housing(game)} places filled · {number(game.population*ration(game))} food/s upkeep</p>
-                  <p>{number(spendable(game,'food'))} food above reserves · {number(workerCost(game))} needed for {growthBatch(game)===1?'one resident':number(growthBatch(game))+' residents'}</p>
-                  <p>{game.tech.includes('agriculture')?'Agriculture caps the cost at 150 food per person.':'Discover Agriculture to lower the cost of growing a large settlement.'}</p>
-                  {(game.population>=30||game.tech.includes('city'))&&<p>{game.tech.includes('city')?'Cities keep a food buffer of 20% of current upkeep or 1 food/s, whichever is larger.':'After feeding the next resident, keep 0.15 food/s spare before cooking.'}
-                    {growthShortfall(game)>1e-9?' Increase production by '+(Math.ceil(growthShortfall(game)*100)/100)+' food/s.':''}</p>}
                 </section>}
                 {luxuries.includes(selected)&&<p>Bring this good home from expeditions or outposts. At the market one unit buys {1/exportCost(selected)} imported goods with freight.</p>}
                 {selected==='publicworks'&&<button className="open-works" onClick={()=>{
@@ -983,8 +1045,10 @@ export default function ConceptMap({
                   <p>Each stored vessel adds 2 capacity to every resource.</p>
                 )}
                 {[
-                  { title: 'COMING IN', list: inputs, cls: 'in-color' },
-                  { title: 'GOING OUT', list: outputs, cls: 'out-color' },
+                  { title: resource?'PRODUCED BY':'COMING IN', list: resource?inputs.filter(e=>e.kind!=='effect'):inputs, cls: 'in-color' },
+                  ...(resource&&boosters.size?[{title:'BOOSTED BY',list:inputs.filter(e=>e.kind==='effect'),cls:'in-color'}]:[]),
+                  { title: resource?'USED BY':'GOING OUT', list: resource?outputs.filter(e=>e.kind!=='effect'):outputs, cls: 'out-color' },
+                  ...(resource&&effects.size?[{title:'BOOSTS',list:outputs.filter(e=>e.kind==='effect'),cls:'out-color'}]:[]),
                 ].map((group) => (
                   <div className="connection-group" key={group.title}>
                     <h4 className={group.cls}>{group.title}</h4>

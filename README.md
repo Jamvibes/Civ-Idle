@@ -54,7 +54,7 @@ This branch continues the original circular map. The city charter opens the seco
 
 Projects draw materials gradually while the simulation runs. Switching preserves deliveries. A completed project cannot consume further supplies. New industries use the same production, offline, preview and discovery code as the original jobs.
 
-Run `node --experimental-strip-types scripts/campaign-balance.mjs` with Node 22.13+ to simulate eight starts. The script starts with one person per new profession, expands teams after the charter, switches to tractors and staffs Mars, starts eligible projects in order and reports elapsed seconds at milestones. This measures a scripted path, not typical human playtime.
+Run `node --experimental-strip-types scripts/campaign-balance.mjs` with Node 22.13+ to simulate eight starts. The script staffs food jobs, frees workers for shelter trades, expands teams after the charter and staffs Mars. It reports seconds to reach 50 residents and the population after 30 minutes. Add `--shelters-first` to prioritise shelters until 50 residents. This measures a scripted path, not typical human playtime.
 
 ## Modern campaign preview
 
@@ -62,13 +62,17 @@ After the charter, staff three miners together for two productive minutes. Ironw
 
 The Census unlocks job targets in each profession panel. Accounting adds stock ceilings. Targets restart below 80% of the ceiling. Administration lets idle workers take temporary work under Public works. Bureaucracy adds percentage targets, rounded down. Computing checks minimum input stocks. AI planning can optionally staff missing project inputs. Set a positive target if you want a paused job to resume automatically. Earlier orders take priority when labour is scarce.
 
+Select any stockpile item to open the settlement map. Amber outlines mark sources, green outlines mark users and dashed lines mark bonuses. Select a name above the map to locate it. Connected groups open temporarily, preserving the layout.
+
 Use the industry buttons to fold groups into summary circles. Searching temporarily expands groups. Folding does not affect production.
 
 ## Interstellar campaign preview
 
 The campaign has 13 chapters and 84 technologies. The original circles, passive tools and manual start remain. Clues appear during experiments. Three hunters, two smelters, stored food and stored energy can lead to new discoveries.
 
-- After the city charter, each new person costs 150 food. Automatic growth uses batches of up to 1% of population, rounded down with a minimum of one. It keeps a surplus of at least 20% of current upkeep or one food per second, whichever is larger, without relying on cooking. Use the percentage buttons to allocate idle residents. Automatic staffing still requires discoveries.
+- Population grows through migration and natural increase. The Population ring tracks the next arrival. Both clocks pause at capacity, during food shortages or when automatic growth is switched off. Old settlements begin with empty clocks and retain their existing food settings. New arrivals are idle unless a profession has been chosen after Village stewards.
+- Keep enough production before cooking to feed the new residents with 0.15 food/s left over. Cities keep at least 20% of current upkeep or 1 food/s, whichever is larger. Arrivals leave stored food intact. Five seconds of upkeep in storage attracts parties of up to two and ten seconds attracts up to three. A surplus, fire, shelters and farming speed up migration. Migration slows as population increases.
+- Natural growth starts at 3.2% per game minute, with additive bonuses to this rate from Controlled fire (+10%), the first shelter (+15%), Agriculture (+30%), Grain preservation (+15%), Pottery (+5%) and Herbal remedies (+30%). Controlled fire also opens two camp spaces. These rates are tuned for gameplay.
 - The civic square, roads, great library, cathedral, railway, grid and national network raise regional housing capacity. Ten billion is the Earth population ceiling. Food and labour still constrain growth. A small population can finish the campaign.
 - Choose a method on the farmer, ironworker, carter or grid operator circle. Inputs replace the original recipe. Farmers revert to hand work for any shortfall. Other jobs can stall if their suppliers depend on their outputs. Switch methods to restart production. A change clears the input minimum.
 - Build a spaceport and launch a crewed capsule to complete Earth. Fuel engineers and flight crews supply the Mars expedition. The expedition and the generation ship each depart with 100 idle residents from Earth. Keep five more people at home.
