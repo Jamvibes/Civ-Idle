@@ -1521,8 +1521,8 @@ test('horses, roads, trucks and automation improve actual routes and survey time
  const d=atlas(g).find(x=>x.id==='bend')
  assert.equal(surveySpeed(g,d),1.5)
  const guided={...g,completed:['circle']}
- assert.equal(surveySpeed(guided,d),1.75)
- assert.deepEqual(artGame.surveyBonuses(guided,d).map(x=>x.name),['Stone circle','Mounted scouts'])
+ assert.equal(surveySpeed(guided,d),1.5)
+ assert.deepEqual(artGame.surveyBonuses(guided,d).map(x=>x.name),['Mounted scouts'])
  const n=sendScouts(g,'bend')
  assert.equal(artGame.returnTime(n.trips[0],n),30)
  assert.ok(advance(n,30).surveyed.includes('bend'))
@@ -1634,12 +1634,12 @@ test('trade office stops at its target and Treasury protects market exports',()=
  assert.equal(n.stock.wood,18)
  assert.equal(advance(policy(n,{importTarget:0}),10).stock.wood,12)
 })
-test('monuments affect travel, plots, construction, logistics and orbital supply',()=>{
+test('monuments affect plots, construction, logistics and orbital supply',()=>{
  const g=region();const d=atlas(g).find(x=>x.id==='bend')
  const old=environment(g,'farmer').limit
  const c={people:5,porters:0,road:0,tier:0,product:'food'}
  g.completed=['circle','pyramids','aqueduct','grandCanal','elevator','swarm']
- assert.equal(surveySpeed(g,d),1.25)
+ assert.equal(surveySpeed(g,d),1)
  assert.equal(environment(g,'farmer').limit-old,16)
  assert.equal(builderSpeed(g),1.5)
  assert.equal(campRates(c,d,g).limit,4.45)
@@ -1759,6 +1759,9 @@ test('stone circle starts a seasonal record only after early astronomy, includin
  assert.ok(Math.abs(artGame.foodBalance(harvest,false)-artGame.foodBalance(last,false)-3*.8*.2)<1e-8)
  const net=n=>artGame.foodBalance({...n,settings:{...n.settings,subsistence:true}},false)
  assert.ok(Math.abs(net(harvest)-net(last)-3*.8*.2*.45)<1e-8)
- assert.deepEqual(artGame.surveyBonuses(harvest,{sea:false}),[{name:'Stone circle',amount:.25}])
+ assert.deepEqual(artGame.surveyBonuses(harvest,{sea:false}),[])
  assert.equal(surveySpeed(harvest,{sea:true}),1)
+ const nautical={...harvest,tech:[...harvest.tech,'navigation']}
+ assert.equal(surveySpeed(nautical,{sea:true}),1.25)
+ assert.equal(surveySpeed(nautical,{sea:false}),1)
 })

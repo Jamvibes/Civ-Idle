@@ -710,7 +710,6 @@ export function surveyBonuses(g:Game,d:District){
     if(knows(g,'navigation'))bonuses.push({name:'Ocean navigation',amount:.25});
     return bonuses;
   }
-  if(built(g,'circle'))bonuses.push({name:'Stone circle',amount:.25});
   if(knows(g,'saddles')&&g.herd?.other?.horses&&herdActivity(g.paused?{...g,paused:false}:g).working('horses')>=1)
     bonuses.push({name:'Mounted scouts',amount:.5});
   return bonuses;
@@ -1785,7 +1784,7 @@ for (const [era,chapter] of chapters.entries()) {
 export const calendarSeconds=120;
 technologies.push(
   {id:'astronomy',name:'Early astronomy',era:1,requires:['community'],project:'circle',milestones:{},
-    description:'Watch the Sun rise between the stones and mark its changing position. The Stone circle guides land surveys (+25% travel speed). Keep a farmer working for two minutes to develop a seasonal calendar.'},
+    description:'Watch the Sun rise between the stones and mark its changing position. Keep a farmer working for two minutes to develop a seasonal calendar.'},
   {id:'calendar',name:'Seasonal calendar',era:1,requires:['astronomy','agriculture'],activity:{seasonWatch:calendarSeconds},milestones:{},
     description:'Farmers compare sunrise markers with the timing of sowing and harvest. Better planting dates give +20% base farm harvest before hand processing.'},
   {id:'milking',name:'Milking',era:1,requires:['animalkeeping'],activity:{dairyCare:300},milestones:{},description:'Each tended goat or cow supplies 0.12 extra food/s.'},
@@ -1841,7 +1840,7 @@ const level=(g:Game,id:string)=>Number(built(g,id))+Number(built(g,id+'2'));
 export const built=(g:Game,id:string)=>!!g.completed?.includes(id);
 export const monuments=['circle','pyramids','aqueduct','library','grandCanal','cathedral','railway','dam','elevator','swarm'];
 works.push(
-  {id:'circle',name:'Stone circle',requires:'community',cost:{stone:240,wood:60},effect:'Unlock Early astronomy. Two minutes of farming then reveal the Seasonal calendar (+20% base harvest). Land surveys travel 25% faster.'},
+  {id:'circle',name:'Stone circle',requires:'community',cost:{stone:240,wood:60},effect:'Unlock Early astronomy. Two minutes of farming then reveal the Seasonal calendar (+20% base harvest).'},
   {id:'pyramids',name:'Great pyramids',requires:'casting',cost:{stone:1200,bronze:70,wood:160},effect:'Organised stone crews give builders +50% base speed.'},
   {id:'aqueduct',name:'Aqueduct',requires:'engineering',cost:{stone:800,clay:350},effect:'Irrigate 16 extra plots and give farmers beyond the plot limit 60% efficiency.'},
   {id:'grandCanal',name:'Grand canal',requires:'mills',after:'canals',cost:{stone:1400,parts:140,wood:520},effect:'Inland water settlements share free barge service, carrying 4 extra goods/s without porters.'},
