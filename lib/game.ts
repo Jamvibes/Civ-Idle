@@ -28,7 +28,11 @@ export type Game = {
   upgradedShelters?: number;
   dwellingProgress?: number;
   activity?: Record<string, number>;
+  fields?:Record<string,number>;
+  breeding?:Record<string,number>;
   herd?: {
+    other?:Record<string,number>;
+    target?:string;
     goats: number;
     establishment: number;
     enclosures: number;
@@ -154,7 +158,7 @@ export const jobs: Job[] = [
   {
     "id": "animalkeeper",
     "name": "Animal keeper",
-    "description": "Establish a goat herd over 100 worker-seconds, using 0.2 food/s per keeper. Each keeper then tends up to 4 goats. Tended goats browse locally and produce more food than their supplemental feeding costs. Shortages pause growth and production without killing animals.",
+    "description": "Establish each species with 100 keeper-seconds at 0.2 food per keeper per second. Each keeper tends up to 4 animals. Choose breeding priorities in Livestock. Shortages pause growth and production without killing animals.",
     "group": "craft",
     "tech": "animalkeeping",
     "input": {},
@@ -307,6 +311,11 @@ const retiredJobs = new Set([
   "elder"
 ]);
 export const compendium = [
+  {id:'wildsheep',name:'Wild sheep',category:'Animals',group:'Wildlife',job:'survey',description:'Upland flocks can be domesticated for wool and food.'},
+  {id:'aurochs',name:'Aurochs',category:'Animals',group:'Wildlife',job:'survey',description:'Domesticate grassland cattle for milk and traction.'},
+  {id:'wildhorses',name:'Wild horses',category:'Animals',group:'Wildlife',job:'survey',description:'Tended horses carry packs and accelerate land expeditions once saddles are known.'},
+  {id:'maize',name:'Maize',category:'Plants',group:'Crops',job:'survey',description:'Overseas seed stock reduces livestock feed costs when cultivated.'},
+  {id:'potatoes',name:'Potatoes',category:'Plants',group:'Crops',job:'survey',description:'Highland tubers support productive farming on small plots.'},
   {
     "id": "wildgoats",
     "name": "Wild goats",
@@ -473,9 +482,10 @@ export type District = {
   id:string; name:string; terrain:string; parent:string; x:number; y:number;
   distance:number; richness:number; water:boolean; goods:string[];
   grade:Record<string,number>; art:string; sea:boolean; requires?:string;
-  clue:string; find:string; food:number; seconds:number;
+  wildlife?:string; clue:string; find:string; food:number; seconds:number;
 };
 export type Camp = {
+  plan?:string;
   people:number; porters:number; tier:number; road:number; product:string;
   stock:Record<string,number>; automatic:boolean; relay:boolean;
 };
@@ -606,6 +616,11 @@ export function atlas(g:Game):District[]{
       clue:['Follow the seabirds','Trace a warm current','Sail toward distant peaks','Cross the open ocean','Follow the trade winds','Chart the southern swell'][i],
       food:distance*20,seconds:distance*50});
   });
+  // Vary local wildlife without rerolling established terrain or deposits.
+  if(modern&&original%2){
+    for(const d of land)if(!d.sea&&['grass','peaks'].includes(d.art))
+      d.wildlife=d.art==='grass'?'wildhorses':'aurochs';
+  }
   terrainCache={seed:original,modern,land};
   return land;
 }
@@ -622,7 +637,7 @@ export function surveySummary(g:Game,id:string){
   const d=atlas(g).find(p=>p.id===id)!;
   const load=g.returns?.[id];
   const cargo=load?.amount?Number(load.amount.toFixed(2))+' '+resources[load.good].name:load?'Storage full':'';
-  return [d.name,compendium.find(e=>e.id===d.find)?.name,cargo].filter(Boolean).join(' · ');
+  return [d.name,...[d.find,...localFinds(d)].map(id=>compendium.find(e=>e.id===id)?.name),cargo].filter(Boolean).join(' · ');
 }
 export function localYield(d:District,good:string){
   return d.grade[crafts[good]?.raw||good]??d.richness;
@@ -639,13 +654,81 @@ export function knownLand(g:Game){
     (d.sea?seaAccess(g)&&!!g.surveyed?.includes(d.parent):
       d.parent==='home'||g.surveyed?.includes(d.parent)||(!g.geography&&!routeNeed(g,d))));
 }
+// Additional finds derive from the site's terrain without changing the seeded chart.
+export function localFinds(d:District){
+  const extra:Record<string,string[]>={
+    grass:['aurochs'],ridge:['wildsheep'],forest:['wildboar'],peaks:['wildhorses'],
+    reeds:['flax'],bend:['rice'],grove:['barley'],lake:['wheat']
+  };
+  if(d.sea)return d.terrain==='Tropical uplands'?['maize']:d.terrain==='Auriferous hills'?['potatoes']:[];
+  if(d.wildlife)return [d.wildlife];
+  return (extra[d.art]||[]).filter(id=>id!==d.find);
+}
+export function terrainProfile(d:District){
+  const farm=['grass','bend','reeds','grove'].includes(d.art);
+  const hills=['peaks','ridge','bank'].includes(d.art);
+  const plains=['grass','ridge','peaks'].includes(d.art);
+  const vary=Math.round((d.richness-100)/4);
+  return {fertility:(farm?145:hills?65:100)+vary,grazing:(plains?150:farm?110:70)+vary,
+    minerals:(hills?155:d.goods.includes('ore')?120:75)+vary};
+}
+export function regionalPlans(g:Game,d:District,good:string){
+  const p=terrainProfile(d);
+  const options=[{id:'',name:'General',bonus:0,supply:'',cost:0}];
+  const add=(id:string,name:string,grade:number,supply:string,cost:number)=>{
+    options.push({id,name,bonus:grade/200,supply,cost});
+  };
+  if(good==='food'&&knows(g,'agriculture'))add('farm','Farming',p.fertility,'wood',.045);
+  if((good==='food'||good==='hides'||good==='fibres')&&knows(g,'animalkeeping')&&
+    (good!=='fibres'||knows(g,'shearing')))
+    add('ranch','Pasture',p.grazing,'cord',.025);
+  if(['stone','ore','coal','gold','silver'].includes(good)&&knows(g,'prospecting'))add('mine','Mining',p.minerals,'wood',.06);
+  if(crafts[good]&&knows(g,'casting'))add('industry','Workshops',130,'bronze',.012);
+  if(d.water&&knows(g,'sailing'))add('port','Trading port',110,'freight',.035);
+  return options;
+}
+export function haulage(g:Game,c:Camp,d:District){
+  const horses=!!g.herd?.other?.horses&&herdActivity(g.paused?{...g,paused:false}:g).working('horses')>=1;
+  const auto=knows(g,'ai')&&c.road>=2;
+  let name='Porters',bonus=0;
+  if(d.sea){name=seaLanes[c.road];bonus=knows(g,'navigation')?.25:0}
+  else if(c.road===4){name='Rail freight';bonus=.5}
+  else if(c.road===3){name='Canal barges';bonus=.25}
+  else if(c.road>=2&&knows(g,'combustion')){name='Motor trucks';bonus=1}
+  else if(c.road&&knows(g,'transport')){name=horses?'Horse carts':'Handcarts';bonus=horses?.75:.15}
+  else if(horses){name='Pack horses';bonus=.4}
+  return {name:auto?'Automated · '+name:name,bonus:bonus+(auto?.75:0)};
+}
+export function surveySpeed(g:Game,d:District){
+  if(d.sea)return knows(g,'navigation')?1.25:1;
+  return knows(g,'saddles')&&g.herd?.other?.horses&&herdActivity(g.paused?{...g,paused:false}:g).working('horses')>=1?1.5:1;
+}
+export function identity(g:Game){
+  const a=g.activity||{};
+  const scores=[
+    {name:'Pastoral',art:'goats',score:(a.goatcare||0)/4,practice:'Tending livestock'},
+    {name:'Agrarian',art:'wheat',score:a.farmer||0,practice:'Cultivating fields'},
+    {name:'Maritime',art:'sailing',score:(a.fisher||0)+(a.seafaring||0),practice:'Fishing and ocean voyages'},
+    {name:'Industrial',art:'factory',score:['miner','smelter','smith','steelworker','wright'].reduce((n,k)=>n+(a[k]||0),0)/2,practice:'Mining and manufacturing'},
+    {name:'Mercantile',art:'market',score:(a.trading||0)+(a.shipments||0),practice:'Market exchange and outpost deliveries'},
+  ].sort((a,b)=>b.score-a.score);
+  const total=scores.reduce((n,s)=>n+s.score,0);
+  return {title:scores[0].score>=300?scores[0].name:'Emerging',scores:scores.map(s=>({...s,share:total?s.score/total:0}))};
+}
+
 export function specialties(g:Game,d:District){
   const base=d.goods.filter(k=>!deposits[k]||g.tech.includes(deposits[k]));
+  if(knows(g,'animalkeeping')&&terrainProfile(d).grazing>=140){
+    for(const k of ['food','hides',...(knows(g,'shearing')?['fibres']:[])])if(!base.includes(k))base.push(k);
+  }
   return base.concat(Object.keys(crafts).filter(k=>base.includes(crafts[k].raw)&&g.tech.includes(crafts[k].tech)));
 }
 export const regionalPeople=(g:Game)=>g.camps?Object.values(g.camps).reduce((n,c)=>n+c.people,0):0;
 export const expeditions=(g:Game)=>g.trips??(g.trip?[g.trip]:[]);
-export const returnTime=(t:Expedition)=>Math.ceil(t.left*2/(t.team??2));
+export function returnTime(t:Expedition,g?:Game){
+  const route=g&&atlas(g).find(d=>d.id===t.id);
+  return Math.ceil(t.left*2/(t.team??2)/(g&&route?surveySpeed(g,route):1));
+}
 export const explorers=(g:Game)=>expeditions(g).reduce((n,t)=>n+(t.team??2),0);
 export const beds=[6,16,48];
 export const stores=[120,600,3000];
@@ -691,10 +774,11 @@ export function invest(g:Game,id:string,action:Investment):Game{
   }
   return n;
 }
-export function configureCamp(g:Game,id:string,patch:Partial<Pick<Camp,'people'|'porters'|'product'|'automatic'|'relay'>>):Game{
+export function configureCamp(g:Game,id:string,patch:Partial<Pick<Camp,'plan'|'people'|'porters'|'product'|'automatic'|'relay'>>):Game{
   const old=g.camps?.[id];
-  if(!old||!Object.hasOwn(g.camps!,id)||Object.keys(patch).some(k=>!['people','porters','product','automatic','relay'].includes(k)))return g;
+  if(!old||!Object.hasOwn(g.camps!,id)||Object.keys(patch).some(k=>!['plan','people','porters','product','automatic','relay'].includes(k)))return g;
   const c={...old,...patch};
+  if(c.product!==old.product)c.plan='';
   if(patch.people!==undefined&&patch.porters===undefined)c.porters=Math.min(c.porters,c.people);
   const n={...g,camps:{...g.camps,[id]:c}};
   return validSave(n)?n:g;
@@ -709,17 +793,23 @@ function validWorld(g:Game){
     const d=land.find(x=>x.id===id);
     if(!d||!g.surveyed?.includes(id)||!c||!whole(c.tier,2)||!whole(c.road,4))return false;
     const goods=specialties(g,d);
-    return whole(c.people,beds[c.tier])&&whole(c.porters,c.people)&&goods.includes(c.product)&&
+    return (c.plan===undefined||regionalPlans(g,d,c.product).some(p=>p.id===c.plan))&&whole(c.people,beds[c.tier])&&whole(c.porters,c.people)&&goods.includes(c.product)&&
       typeof c.automatic==='boolean'&&(!c.automatic||g.tech.includes('administration'))&&
       typeof c.relay==='boolean'&&(!c.relay||g.tech.includes('transport')&&!!g.camps?.[d.parent])&&
       (c.road!==3||d.water)&&!!c.stock&&typeof c.stock==='object'&&!Array.isArray(c.stock)&&
       Object.entries(c.stock).every(([k,v])=>goods.includes(k)&&Number.isFinite(v)&&v>=0&&v<=stores[c.tier]+1e-6);
   });
 }
-export function campRates(c:Camp,d:District){
+export function campRates(c:Camp,d:District,g?:Game,dt=1){
+  const transport=g?haulage(g,c,d):{name:'Porters',bonus:0};
+  const plan=g&&c.plan?regionalPlans(g,d,c.product).find(p=>p.id===c.plan):undefined;
+  const ready=!g||c.plan!=='ranch'||(c.product==='fibres'?!!g.herd?.other?.sheep:headCount(g)>=2);
+  const demand=plan&&ready?plan.cost*c.people:0;
+  const supply=g&&demand?Math.min(1,(g.stock[plan!.supply]||0)/(demand*dt)):0;
+  const premium=plan?plan.bonus*supply:0;
   const craft=crafts[c.product];
-  const rate=yields[craft?.raw||c.product]*localYield(d,c.product)/100*(craft?.ratio??1)*(1+.25*c.tier);
-  const route=[1.8,4,9,16,48][c.road]/(1+.35*(d.distance-1));
+  const rate=(1+premium)*yields[craft?.raw||c.product]*localYield(d,c.product)/100*(craft?.ratio??1)*(1+.25*c.tier);
+  const route=(1+transport.bonus)*[1.8,4,9,16,48][c.road]/(1+.35*(d.distance-1));
   // Compare both integers around the intersection of output and haulage.
   let porters=c.porters;
   if(c.automatic){
@@ -729,7 +819,7 @@ export function campRates(c:Camp,d:District){
   }
   const output=(c.people-porters)*rate;
   const limit=c.people ? .45+porters*route:0;
-  return {porters,output,limit,rate};
+  return {porters,output,limit,rate,transport,plan,ready,demand,supply,premium};
 }
 export type Flow={output:number;limit:number;sent:number;via:number;food:number;fed:number;good:string;waiting:boolean};
 function tradeStep(g:Game,dt:number,report?:Record<string,Flow>){
@@ -740,12 +830,13 @@ function tradeStep(g:Game,dt:number,report?:Record<string,Flow>){
   for(const d of land){
     const c:Camp|undefined=g.camps[d.id];
     if(!c)continue;
-    const {output,limit}=campRates(c,d);
+    const {output,limit,plan,demand,supply}=campRates(c,d,g,dt);
     const food=c.people*.15;
     const fed=c.product==='food'||!food?1:Math.min(1,g.stock.food/(food*dt),limit/food);
     if(c.product!=='food')g.stock.food=Math.max(0,g.stock.food-food*dt*fed);
     const k=c.product;
     const made=output*fed;
+    if(plan&&made)g.stock[plan.supply]=Math.max(0,g.stock[plan.supply]-demand*supply*fed*dt);
     const via=(c.relay||(c.automatic&&g.tech.includes('transport')))&&c.people?Math.min(limit,spare[d.parent]||0):0;
     let left=(limit+via)*dt;
     let sent=0;
@@ -757,6 +848,11 @@ function tradeStep(g:Game,dt:number,report?:Record<string,Flow>){
       if(g.produced)g.produced[key]=(g.produced[key]||0)+count;
       left-=count;sent+=count;
       c.stock[key]=Math.min(stores[c.tier],c.stock[key]-count);
+    }
+    if(sent>0){
+      g.activity??={};
+      g.activity.shipments=(g.activity.shipments||0)+sent;
+      if(d.sea)g.activity.seafaring=(g.activity.seafaring||0)+sent;
     }
     const used=Math.max(0,sent/dt-limit);
     spare[d.id]=Math.max(0,limit-sent/dt);
@@ -803,9 +899,9 @@ export function recallScouts(g:Game,id:string):Game{
 function surveyStep(g:Game,dt:number){
   if(!g.trip&&!g.trips?.length)return;
   g.trips=expeditions(g).filter(t=>{
-    t.left-=dt*(t.team??2)/2;
-    if(t.left>1e-8)return true;
     const route=atlas(g).find(r=>r.id===t.id)!;
+    t.left-=dt*(t.team??2)/2*surveySpeed(g,route);
+    if(t.left>1e-8)return true;
     const goods=specialties(g,route).filter(k=>route.goods.includes(k));
     const good=goods.find(k=>luxuries.includes(k))??
       goods.sort((a,b)=>localYield(route,b)-localYield(route,a))[0]??'food';
@@ -815,7 +911,8 @@ function surveyStep(g:Game,dt:number){
     if(g.produced)g.produced[good]=(g.produced[good]||0)+amount;
     (g.returns??={})[route.id]={good,amount};
     g.discoveries??=[];
-    if(!g.discoveries.includes(route.find))g.discoveries.push(route.find);
+    for(const id of [route.find,...localFinds(route)])if(!g.discoveries.includes(id))g.discoveries.push(id);
+    if(route.sea){g.activity??={};g.activity.seafaring=(g.activity.seafaring||0)+route.seconds*2}
     (g.surveyed??=[]).push(route.id);
     return false;
   });
@@ -1297,7 +1394,7 @@ export const technologies: Tech[] = [
       "cordage"
     ],
     "milestones": {},
-    "description": "Wild goats, farming and a sheltered settlement reveal animal keeping. Enable enclosures in Builders to build with wood and cord, then assign keepers to establish and grow a herd automatically."
+    "description": "Discover a domesticable animal, farming, cordage and a shelter. Enable enclosures in Builders to build with wood and cord, then assign keepers to establish and grow a herd automatically."
   },
   {
     "id": "herdmanagement",
@@ -1310,7 +1407,7 @@ export const technologies: Tech[] = [
     "activity": {
       "goatcare": 600
     },
-    "description": "Successful care teaches more efficient herd management. Each animal keeper can now tend 6 goats instead of 4."
+    "description": "Successful care teaches more efficient herd management. Each animal keeper can now tend 6 animals instead of 4."
   },
   {
     "id": "breeding",
@@ -1323,7 +1420,7 @@ export const technologies: Tech[] = [
     "activity": {
       "goatgrowth": 2
     },
-    "description": "Experience growing a healthy herd improves breeding. Tended goats gain +25% breeding speed until enclosures fill."
+    "description": "Experience growing a healthy herd improves breeding. Tended animals gain +25% breeding speed until enclosures fill."
   },
   {
     "id": "community",
@@ -1666,6 +1763,10 @@ for (const [era,chapter] of chapters.entries()) {
   }
 }
 technologies.push(
+  {id:'milking',name:'Milking',era:1,requires:['animalkeeping'],activity:{dairyCare:300},milestones:{},description:'Each tended goat or cow supplies 0.12 extra food/s.'},
+  {id:'shearing',name:'Shearing',era:1,requires:['herdmanagement','fibres'],activity:{sheepCare:300},milestones:{},description:'Each tended sheep provides 0.16 wool fibres/s. Weave fibres into clothing.'},
+  {id:'saddles',name:'Saddles',era:2,requires:['herdmanagement','clothing'],activity:{horseCare:300},milestones:{},description:'One tended horse gives land expeditions +50% travel speed.'},
+  {id:'combustion',name:'Combustion engines',era:8,requires:['factory','electricity'],milestones:{steel:500},description:'Trucks provide +100% porter capacity on paved roads.'},
   {id:'sailing',name:'Sailing',era:3,requires:['canoes','cordage','writing'],milestones:{cord:50},description:'Rig sails and record bearings. Survey a coast to launch overseas expeditions.'},
   {id:'navigation',name:'Ocean navigation',era:5,requires:['sailing','engineering'],milestones:{freight:150},description:'Cross the open ocean from surveyed islands and build merchant fleets.'},
   {id:'pack',name:'Pack hunting',era:0,requires:['tracking'],activity:{hunterTeam:90},milestones:{},description:'Three hunters learn coordinated drives. Groups of three or more hunters gain +30% base food output.'},
@@ -1772,7 +1873,7 @@ export function buildRows(g:Game):BuildRow[]{
       limit=(g.shelters||0)-count;
     }else if(id==='enclosures'){
       name='Enclosures';cost={wood:20,cord:10};count=g.herd?.enclosures||0;fraction=g.herd?.enclosureProgress||0;
-      if(rule.mode==='spare')limit=Math.ceil((rule.target!+(g.herd?.goats||0))/8)-count;
+      if(rule.mode==='spare')limit=Math.ceil((rule.target!+headCount(g))/8)-count;
     }else{
       name=work?.name||'Public works';cost=work?.cost||{};labour=work?labourCost(work):1;
       fraction=work?workFraction(g,work):0;limit=work?1:0;
@@ -1903,6 +2004,7 @@ export function crewPreview(g:Game){
   return step(n,1)?.rows??buildRows(g);
 }
 export const methods:{id:string;role:string;name:string;requires:string;input:Record<string,number>;extra:number}[]=[
+  {id:'woven',role:'tanner',name:'Woven textiles',requires:'shearing',input:{fibres:.45},extra:.25},
   {id:'terraces',role:'farmer',name:'Terrace farming',requires:'irrigation',input:{stone:.08},extra:.8},
   {id:'millFarm',role:'farmer',name:'Waterwheel irrigation',requires:'mills',input:{parts:.008},extra:3},
   {id:'steamPlough',role:'farmer',name:'Steam ploughs',requires:'steam',input:{coal:.03},extra:12},
@@ -1958,7 +2060,10 @@ export function experimentHint(g:Game){
       if(done<seconds&&done>=seconds*.1){
         const role=key.replace(/Team$/,'');
         const profession=role==='shelterbuilder'?'Shelter construction':jobs.find(j=>j.id===role)?.name;
-        const hint=key==='surplusTime'?'Stored grain is beginning to ferment. Keep 250 food in reserve.':
+        const hint=key==='dairyCare'?'Keep tending goats or cattle to discover milking.':
+          key==='sheepCare'?'Tend sheep to learn shearing.':
+          key==='horseCare'?'Tend horses to develop saddles.':
+          key==='surplusTime'?'Stored grain is beginning to ferment. Keep 250 food in reserve.':
           key==='powerTime'?'Engineers are testing storage. Keep 500 energy in reserve.':
           key==='farmerTeam'?'Farmers are experimenting with planting patterns. Keep three together.':
           profession?(key.endsWith('Team')?'Keep '+teamSize[role]+' working together in '+profession+'.':profession+' practice is revealing new techniques.'):'';
@@ -2153,6 +2258,7 @@ function exchange(g:Game,dt:number){
   const {from,to,reserve}=g.trade;
   const price=exportCost(from);
   const n=Math.max(0,Math.min(dt,(g.stock[from]-reserve)/price,g.stock.freight*10,capacity(g,to)-g.stock[to]));
+  if(n){g.activity??={};g.activity.trading=(g.activity.trading||0)+n*4}
   g.stock[from]-=price*n;g.stock.freight=Math.max(0,g.stock.freight-n*.1);g.stock[to]+=n;
 }
 function validPolicy(g:Game){
@@ -2225,6 +2331,8 @@ export function validSave(value: unknown): value is Game {
         typeof g.activity === 'object' &&
         !Array.isArray(g.activity) &&
         Object.values(g.activity).every(count))) &&
+    [g.fields,g.breeding].every((m,i)=>m===undefined||!!m&&typeof m==='object'&&!Array.isArray(m)&&
+      Object.entries(m).every(([k,v])=>[0,1,2,4].includes(v)&&(i?livestock.some(a=>a.id===k):crops.some(a=>a.id===k)))) &&
     (g.herd === undefined ||
       (!!g.herd &&
         count(g.herd.goats) &&
@@ -2234,7 +2342,10 @@ export function validSave(value: unknown): value is Game {
         Number.isInteger(g.herd.enclosures) &&
         count(g.herd.enclosureProgress) &&
         g.herd.enclosureProgress < 1 &&
-        g.herd.goats <= g.herd.enclosures * 8)) &&
+        (g.herd.other===undefined||!!g.herd.other&&typeof g.herd.other==='object'&&!Array.isArray(g.herd.other)&&
+          Object.entries(g.herd.other).every(([id,n])=>id!=='goats'&&livestock.some(a=>a.id===id)&&count(n))) &&
+        (g.herd.target===undefined||livestock.some(a=>a.id===g.herd!.target)) &&
+        headCount(g) <= g.herd.enclosures * 8+1e-8)) &&
     (g.shelters === undefined ||
       (count(g.shelters) && Number.isInteger(g.shelters))) &&
     (g.shelterProgress === undefined ||
@@ -2372,7 +2483,7 @@ function discover(g: Game) {
         ([job, seconds]) => (g.activity?.[job] || 0) >= seconds,
       ) &&
       (t.id !== 'animalkeeping' ||
-        (!!g.discoveries?.includes('wildgoats') && (g.shelters || 0) > 0)) &&
+        (livestock.some(a=>found(g,a.find)) && (g.shelters || 0) > 0)) &&
       (t.id !== 'seeds' || farmingReady(g)) &&
       (t.id !== 'dogs' || g.stock.food >= 20) &&
       (t.find||[]).every(id => found(g,id)) &&
@@ -2417,7 +2528,7 @@ const habitats: Record<string, [string, number, number]> = {
 export function environment(g: Game, id: string) {
   const workers = g.workers[id] || 0;
   if (id === 'farmer') {
-    const plots = Math.floor(districtSize(g)/100) + 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
+    const plots = (g.fields?fieldMix(g).plots:0)+Math.floor(districtSize(g)/100) + 4 + 4*level(g,'canals') + (found(g,'barley') ? 2 : 0) +
       (knows(g,'irrigation') ? 6 + (found(g,'rice') ? 2 : 0) : 0) +
       (knows(g,'surplus') ? 6 : 0);
     return {name:'Fertile plots', limit:plots, recovery:0,
@@ -2477,6 +2588,11 @@ export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
   }
   if (id==='woodcutter') add('stoneaxes',.5);
   if (id==='farmer') {
+    if(g.fields&&fieldMix(g).bonus)entries.push(['Crop mix',fieldMix(g).bonus]);
+    if(g.herd?.other?.cattle&&knows(g,'plough')){
+      const pull=herdActivity(g).working('cattle');
+      if(pull)entries.push(['Cattle traction',Math.min(.5,.05*pull)]);
+    }
     find('wheat',.1); add('selection',.5); add('sickles',.4);
     add('plough',1); add('surplus',.5); add('grinding',.2);
   }
@@ -2503,6 +2619,9 @@ export function modifiers(g: Game, id: string, resource: string, cooking = 0) {
 const bonusSum = (entries:[string,number][]) =>
   entries.reduce((sum,[,v])=>sum+v,0);
 const clothingBonus = (g:Game) => Math.min(.25,(g.stock.clothing||0)/200);
+function foodShare(g:Game,id:string){
+  return id==='farmer'&&g.fields?1-fieldMix(g).flax:1;
+}
 function yieldScale(g:Game,id:string,k:string,cooking:number) {
   return (1+bonusSum(modifiers(g,id,k,cooking))) * (environment(g,id)?.factor ?? 1);
 }
@@ -2524,8 +2643,8 @@ export function productionDetails(g:Game,id:string) {
   const actual:Record<string,number>={};
   step(structuredClone(active),1,[],actual);
   return Object.entries(j.output).map(([key,base])=>{
-    const parts=modifiers(g,id,key,cooking);
-    const perWorker=base*(1+bonusSum(parts))*(1+clothing)*(1+cooking)*(env?.factor??1);
+    const parts=modifiers(active,id,key,cooking);
+    const perWorker=foodShare(g,id)*base*(1+bonusSum(parts))*(1+clothing)*(1+cooking)*(env?.factor??1);
     const bonuses=parts.map(([key,value])=>({
       name: technologies.find(t=>t.id===key)?.name || compendium.find(e=>e.id===key)?.name || key,
       value,
@@ -2541,7 +2660,7 @@ export function methodOptions(g:Game,job:Job,detail:ReturnType<typeof production
   if(!choices.length)return [];
   const active=methodFor(g,job.id);
   const effort=(1+detail.clothing)*(1+detail.cooking);
-  const unit=detail.base*effort*(environment(g,job.id)?.factor??1);
+  const unit=foodShare(g,job.id)*detail.base*effort*(environment(g,job.id)?.factor??1);
   const standard=detail.perWorker-unit*(active?.extra??0);
   return [{id:'',name:'Standard',input:job.input,extra:0},...choices].map(m=>({
     id:m.id,name:m.name,extra:m.extra,selected:m.id===(active?.id??''),
@@ -2589,29 +2708,107 @@ export function jobInputs(g: Game, id: string): Record<string, number> {
   if(method)return method.input;
   return jobs.find((j) => j.id === id)?.input || {};
 }
-export function herdActivity(g: Game, dt = 1) {
-  const herd = g.herd;
-  const keepers =
-    g.tech.includes('animalkeeping') && !g.paused
-      ? g.workers.animalkeeper || 0
-      : 0;
-  const capacity = (herd?.enclosures || 0) * 8;
-  const goats = herd?.goats || 0;
-  const tended = Math.min(
-    goats,
-    keepers * (g.tech.includes('herdmanagement') ? 6 : 4),
-  );
-  const establishing = goats === 0 && capacity >= 2;
-  const feed = establishing ? keepers * 0.2 : tended * 0.1;
-  const fraction =
-    feed > 0 ? Math.min(1, (g.stock.food || 0) / (feed * dt)) : 0;
-  return {
-    capacity,
-    tended: tended * fraction,
-    feed: feed * fraction,
-    output: tended * fraction * 0.5,
-    effort: establishing ? keepers * fraction : 0,
-  };
+export const livestock=[
+  {id:'goats',find:'wildgoats',name:'Goats',feed:.1,food:.5,growth:1,benefit:'Low upkeep · milk'},
+  {id:'sheep',find:'wildsheep',name:'Sheep',feed:.12,food:.3,growth:.9,benefit:'Wool supplies fibres after shearing'},
+  {id:'pigs',find:'wildboar',name:'Pigs',feed:.38,food:1,growth:1.8,benefit:'Meat · fast breeding'},
+  {id:'cattle',find:'aurochs',name:'Cattle',feed:.28,food:.7,growth:.65,benefit:'Milk · +5% base harvest per working animal with traction, up to +50%'},
+  {id:'horses',find:'wildhorses',name:'Horses',feed:.2,food:0,growth:.8,benefit:'Pack transport · mounted land surveys with saddles'},
+];
+export const crops=[
+  {id:'wheat',name:'Wheat',note:'+20% base harvest · −10% feed'},
+  {id:'barley',name:'Barley',note:'+10% base harvest · 4 extra plots'},
+  {id:'rice',name:'Rice',note:'+5% base harvest, rising to +60% with irrigation'},
+  {id:'flax',name:'Flax',note:'Divert harvest to textile fibres'},
+  {id:'maize',name:'Maize',note:'+15% base harvest · −40% feed'},
+  {id:'potatoes',name:'Potatoes',note:'+35% base harvest · 2 extra plots'},
+];
+export const headCount=(g:Game)=>(g.herd?.goats||0)+Object.values(g.herd?.other||{}).reduce((n,v)=>n+v,0);
+export function stockList(g:Game){
+  const h=g.herd;
+  const known=livestock.filter(a=>found(g,a.find)|| (a.id==='goats'&&h?.goats));
+  // Older games can have keepers without a recorded wild encounter.
+  if(!known.length&&knows(g,'animalkeeping'))known.push(livestock[0]);
+  const first=known.find(a=>a.id===h?.target)??known.find(a=>a.id==='goats'&&h?.goats)??known.slice().sort((a,b)=>
+    (g.discoveries?.indexOf(a.find)??0)-(g.discoveries?.indexOf(b.find)??0))[0];
+  return known.map(a=>({...a,count:a.id==='goats'?h?.goats||0:h?.other?.[a.id]||0,
+    weight:g.breeding?.[a.id]??(first===a?2:0)}));
+}
+export function farmPriority(g:Game,group:'breeding'|'fields',id:string,weight:number):Game{
+  if(![0,1,2,4].includes(weight))return g;
+  if(group==='fields'){
+    if(!knows(g,'agriculture')||!crops.some(a=>a.id===id&&found(g,id)))return g;
+    return {...g,fields:{...g.fields,[id]:weight}};
+  }
+  const list=stockList(g);
+  if(!knows(g,'animalkeeping')||!list.some(a=>a.id===id))return g;
+  return {...g,breeding:{...Object.fromEntries(list.map(a=>[a.id,a.weight])),[id]:weight}};
+}
+export function releaseAnimal(g:Game,id:string){
+  const a=stockList(g).find(x=>x.id===id);
+  if(!a?.count||!g.herd)return g;
+  const herd={...g.herd};
+  if(id==='goats')herd.goats=Math.max(0,a.count-1);
+  else herd.other={...herd.other,[id]:Math.max(0,a.count-1)};
+  return {...g,herd};
+}
+export function fieldMix(g:Game){
+  const w=g.fields||{};
+  const total=Object.values(w).reduce((n,x)=>n+x,0)||1;
+  const share=(id:string)=>(w[id]||0)/total;
+  return {share,flax:share('flax'),plots:share('barley')*4+share('potatoes')*2,
+    feed:g.workers.farmer?share('maize')*.4+share('wheat')*.1:0,
+    bonus:share('wheat')*.2+share('barley')*.1+share('rice')*(knows(g,'irrigation')?.6:.05)+share('maize')*.15+share('potatoes')*.35};
+}
+export function herdActivity(g:Game,dt=1){
+  const capacity=(g.herd?.enclosures||0)*8;
+  const keepers=knows(g,'animalkeeping')&&!g.paused?g.workers.animalkeeper||0:0;
+  const list=capacity?stockList(g):[];
+  const count=headCount(g);
+  const next=capacity-count>=2-1e-9?list.filter(a=>a.weight&&!a.count).sort((a,b)=>b.weight-a.weight)[0]:undefined;
+  const effort=next?keepers*(count?.5:1):0;
+  const share=Math.min(1,(keepers-effort)*(knows(g,'herdmanagement')?6:4)/(count||1));
+  const feed=effort*.2+share*list.reduce((n,a)=>n+a.feed*a.count,0)*(g.fields?1-fieldMix(g).feed:1);
+  const fraction=feed>0?Math.min(1,g.stock.food/(feed*dt)):0;
+  const care=share*fraction;
+  const tended=Math.min(count,(keepers-effort)*(knows(g,'herdmanagement')?6:4))*fraction;
+  const working=(id:string)=>(list.find(a=>a.id===id)?.count||0)*care;
+  const milk=knows(g,'milking')?.12*(working('goats')+working('cattle')):0;
+  const output=care*list.reduce((n,a)=>n+a.count*a.food,0)+milk;
+  return {capacity,tended,output,feed:feed*fraction,effort:effort*fraction,next,working,
+    wool:knows(g,'shearing')?working('sheep')*.16:0,list};
+}
+function growHerd(g:Game,a:ReturnType<typeof herdActivity>,dt:number){
+  const h=g.herd!;
+  function add(id:string,n:number){
+    if(id==='goats')h.goats+=n;
+    else {h.other??={};h.other[id]=(h.other[id]||0)+n}
+  }
+  if(a.next){
+    if(h.target!==a.next.id){
+      if(h.target||headCount(g)||h.establishment===1)h.establishment=0;
+      h.target=a.next.id;
+    }
+    h.establishment=Math.min(1,h.establishment+a.effort*dt/100);
+    if(h.establishment>=1-1e-9){
+      h.establishment=1;
+      add(a.next.id,2);
+      delete h.target;
+    }
+    return;
+  }
+  const weighted=a.list.filter(x=>x.count&&x.weight);
+  const total=weighted.reduce((n,x)=>n+x.weight,0);
+  const births=weighted.reduce((n,x)=>n+a.working(x.id)*x.growth,0)*dt/600*(knows(g,'breeding')?1.25:1);
+  const raised=Math.min(Math.max(0,a.capacity-headCount(g)),births);
+  if(!raised)return;
+  for(const x of weighted)add(x.id,raised*x.weight/total);
+  g.activity!.goatgrowth=(g.activity!.goatgrowth||0)+raised;
+}
+function gain(g:Game,key:string,amount:number){
+  if(!amount)return;
+  g.stock[key]=Math.min(capacity(g,key),(g.stock[key]||0)+amount);
+  if(g.produced)g.produced[key]=(g.produced[key]||0)+amount;
 }
 export function foodBalance(g: Game, cooking = true) {
   const cookingBonus = cooking ? heatSupply(g).bonus : 0;
@@ -2621,7 +2818,7 @@ export function foodBalance(g: Game, cooking = true) {
   if(g.camps)for(const d of atlas(g)){
     const c:Camp|undefined=g.camps[d.id];
     if(c?.product==='food'){
-      const flow=campRates(c,d);
+      const flow=campRates(c,d,g);
       rate+=Math.min(flow.limit,flow.output);
     }
   }
@@ -2633,14 +2830,14 @@ export function foodBalance(g: Game, cooking = true) {
         (j.group === 'food' ? 1 + cookingBonus : 1);
       rate +=
         amount *
-        ((j.output.food ? j.output.food * yieldScale(g,j.id,'food',cookingBonus) : 0) -
+        ((j.output.food ? j.output.food * foodShare(g,j.id) * yieldScale(g,j.id,'food',cookingBonus) : 0) -
           (j.input.food || 0));
     }
   const farm=methodFor(g,'farmer');
   if(farm){
     const amount=(g.workers.farmer||0)*bonus*(1+cookingBonus);
     const supplied=Math.min(amount,...Object.entries(farm.input).map(([k,v])=>g.stock[k]/v));
-    rate-=(amount-supplied)*farm.extra*.8*(environment(g,'farmer')?.factor??1);
+    rate-=foodShare(g,'farmer')*(amount-supplied)*farm.extra*.8*(environment(g,'farmer')?.factor??1);
   }
   return rate;
 }
@@ -2718,7 +2915,9 @@ function step(
     for (const [k, v] of Object.entries(j.output)) {
       const scale=yieldScale(g,j.id,k,heat.bonus);
       const manual=handWork?scale-(methodFor(g,j.id)?.extra||0)*(environment(g,j.id)?.factor??1):0;
-      const output=v*(amount*scale+handWork*manual);
+      const harvest=v*(amount*scale+handWork*manual);
+      const output=harvest*foodShare(g,j.id);
+      if(j.id==='farmer'&&harvest>output)gain(g,'fibres',(harvest-output)*.5);
       if (outputLog) outputLog[j.id+'/'+k]=output/dt;
       g.stock[k] = Math.min(capacity(g, k), (g.stock[k] || 0) + output);
       if (g.produced) g.produced[k] = (g.produced[k] || 0) + output;
@@ -2738,6 +2937,10 @@ function step(
   }
   if (g.herd) {
     g.activity ??= {};
+    for(const [key,n] of [['dairyCare',animals.working('goats')+animals.working('cattle')],
+      ['horseCare',animals.working('horses')],['sheepCare',animals.working('sheep')]] as const){
+      if(n)g.activity[key]=(g.activity[key]||0)+n*dt;
+    }
     g.activity.goatcare = (g.activity.goatcare || 0) + animals.tended * dt;
     g.stock.food = Math.min(
       capacity(g, 'food'),
@@ -2745,27 +2948,8 @@ function step(
     );
     if (g.produced)
       g.produced.food = (g.produced.food || 0) + animals.output * dt;
-    if (g.herd.goats === 0) {
-      g.herd.establishment = Math.min(
-        1,
-        g.herd.establishment + (animals.effort * dt) / 100,
-      );
-      if (g.herd.establishment >= 1 - 1e-9 && animals.capacity >= 2) {
-        g.herd.establishment = 1;
-        g.herd.goats = 2;
-      }
-    } else {
-      const previousGoats = g.herd.goats;
-      g.herd.goats = Math.min(
-        animals.capacity,
-        g.herd.goats +
-          ((animals.tended * dt) / 600) *
-            (g.tech.includes('breeding') ? 1.25 : 1),
-      );
-      g.activity.goatgrowth =
-        (g.activity.goatgrowth || 0) +
-        Math.max(0, g.herd.goats - previousGoats);
-    }
+    gain(g,'fibres',animals.wool*dt);
+    if(animals.effort||animals.tended)growHerd(g,animals,dt);
   }
   if(knows(g,'turbines')){
     g.stock.energy=Math.min(capacity(g,'energy'),g.stock.energy+.6*dt);
@@ -2848,6 +3032,15 @@ export function advance(g: Game, seconds: number) {
   if (g.paused || !Number.isFinite(seconds) || seconds <= 0) return g;
   const n = structuredClone(g);
   n.produced ??= { ...n.stock };
+  // Early saves could record Animal keeping without its original goat encounter.
+  if(knows(n,'animalkeeping')&&!livestock.some(a=>found(n,a.find))){
+    (n.discoveries??=[]).push('wildgoats');
+  }
+  if(n.surveyed?.length){
+    n.discoveries??=[];
+    for(const d of atlas(n))if(n.surveyed.includes(d.id))
+      for(const id of localFinds(d))if(!n.discoveries.includes(id))n.discoveries.push(id);
+  }
   let remaining = Math.min(seconds, 28800);
   while (remaining > 0) {
     const dt = Math.min(1, remaining);
@@ -2908,6 +3101,7 @@ export function visibleConcepts(g: Game): Set<string> {
       for (const key of Object.keys(job.output)) visible.add(key);
     }
   }
+  if(g.fields?.flax)visible.add('fibres');
   if(g.camps)for(const c of Object.values(g.camps)){
     visible.add(c.product);
     for(const key of Object.keys(c.stock))visible.add(key);
@@ -2998,6 +3192,7 @@ export function settlementNeeds(g: Game): { node: string; message: string }[] {
         job.id,
         (g.herd?.enclosures || 0) === 0
           ? 'Animal keepers need an enclosure before establishing a herd.'
+          : !headCount(g)&&!stockList(g).some(a=>a.weight)?'Choose a breeding priority in Livestock.'
           : 'Animal keepers need stored food to tend the herd.',
       );
       continue;

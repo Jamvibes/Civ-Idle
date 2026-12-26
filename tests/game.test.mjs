@@ -465,13 +465,13 @@ test('pottery shares heat proportionally, stops without fuel and preserves clay'
 
 
 
-test('animal keeping requires goats, farming, cordage and a completed shelter', () => {
+test('animal keeping requires domesticable wildlife, farming, cordage and a completed shelter', () => {
   const g = initialState();
   g.tech = ['agriculture','cordage'];
-  g.discoveries = ['deer','wildboar'];
+  g.discoveries = ['deer'];
   g.shelters = 1;
   assert.ok(!advance(g, 1).tech.includes('animalkeeping'));
-  g.discoveries.push('wildgoats');
+  g.discoveries.push('wildboar');
   g.shelters = 0;
   assert.ok(!advance(g, 1).tech.includes('animalkeeping'));
   g.shelters = 1;
@@ -482,6 +482,7 @@ test('enclosures and herds establish automatically, grow within capacity, and su
   const { herdActivity, restartGame } = await import('../lib/game.ts');
   let g = initialState();
   g.tech = ['animalkeeping'];
+  g.discoveries = ['wildgoats'];
   g.settings = { showHuntingGuide: true, autoGrowth: false };
   g.workers = { hunter: 2, builder: 1 };
   g.construction.enclosures={weight:2};
@@ -636,6 +637,7 @@ test('successful care and actual herd growth unlock animal improvements', async 
   const { herdActivity } = await import('../lib/game.ts');
   const g = initialState();
   g.tech = ['animalkeeping'];
+  g.discoveries = ['wildgoats'];
   g.settings = { showHuntingGuide: true, autoGrowth: false };
   g.workers = { hunter: 2, animalkeeper: 1 };
   g.stock.food = 100;
@@ -723,8 +725,8 @@ test('axes require practice and materials without using up a supply',()=>{
  assert.ok(n.tech.includes('stoneaxes'))
  assert.equal(advance(n,1).produced.wood-n.produced.wood,.75)
 })
-test('all discoveries reachable with manual staffing from five people',()=>{
- const {g}=campaign(123456789)
+test('all discoveries reachable from five settlers with surveys and mixed herds',()=>{
+ const {g}=campaign(123456789,true,true,true)
  assert.ok(g.stars)
  assert.deepEqual(compendium.filter(e=>!g.discoveries.includes(e.id)).map(e=>e.id),[])
  assert.deepEqual(technologies.filter(t=>!g.tech.includes(t.id)).map(t=>t.id),[])
@@ -1423,4 +1425,106 @@ test('electric steelmaking stops without energy and resumes on the standard reci
   g=chooseMethod(g,'steelworker','furnace')
   assert.equal(advance(g,1).stock.steel,0)
   assert.ok(advance(chooseMethod(g,'steelworker',''),1).stock.steel>0)
+})
+
+import {farmPriority,releaseAnimal,fieldMix,headCount,stockList,herdActivity,localFinds,regionalPlans,haulage,identity,terrainProfile,surveySpeed} from '../lib/game.ts'
+function farmGame(){
+ const g=region()
+ g.tech.push('animalkeeping','fibres','cordage','shearing','milking','plough','herdmanagement','saddles')
+ g.discoveries=['wildgoats','wildsheep','wildboar','wildhorses','aurochs','wheat','flax','barley','maize']
+ g.herd={goats:4,enclosures:2,establishment:1,enclosureProgress:.2}
+ g.workers={hunter:2,animalkeeper:4}
+ return g
+}
+test('legacy herd grows into five species without exceeding shared space online or offline',()=>{
+ let g=farmGame()
+ assert.equal(headCount(g),4)
+ for(const a of stockList(g))g=farmPriority(g,'breeding',a.id,2)
+ const n=advance(g,400)
+ assert.ok(stockList(n).every(a=>a.count>=2))
+ assert.ok(herdActivity(n).wool>0)
+ assert.ok(n.stock.fibres>0)
+ assert.ok(artGame.modifiers(n,'farmer','food').some(([k])=>k==='Cattle traction'))
+ assert.ok(headCount(n)<=16.000001&&validSave(n))
+ assert.deepEqual(n,advance(advance(JSON.parse(JSON.stringify(g)),113),287))
+ assert.ok(!validSave({...n,herd:{...n.herd,other:{horses:50}}}))
+ assert.equal(headCount(releaseAnimal(n,'sheep')),headCount(n)-1)
+})
+test('off stops births, higher breeding priority receives more births, and food shortage pauses care',()=>{
+ let g=farmGame()
+ g.herd.other={pigs:2,sheep:2}
+ g=farmPriority(farmPriority(farmPriority(g,'breeding','goats',0),'breeding','pigs',4),'breeding','sheep',1)
+ const n=advance(g,50)
+ assert.equal(n.herd.goats,4)
+ assert.ok(Math.abs(n.herd.other.pigs-2-4*(n.herd.other.sheep-2))<1e-8)
+ n.stock.food=0;n.workers={animalkeeper:1}
+ assert.equal(headCount(advance(n,10)),headCount(n))
+})
+test('fields split harvest, grant feed and plot benefits and preserve food estimates',()=>{
+ let g=farmGame();g.workers={farmer:2,animalkeeper:1}
+ const before=herdActivity(g)
+ assert.equal(farmPriority(g,'fields','potatoes',4),g)
+ assert.equal(farmPriority(g,'fields','maize',3),g)
+ g=farmPriority(farmPriority(g,'fields','maize',2),'fields','flax',2)
+ assert.equal(fieldMix(g).flax,.5)
+ assert.ok(herdActivity(g).feed<before.feed)
+ const n=advance(g,1)
+ assert.ok(n.stock.fibres>0)
+ assert.ok(Math.abs(n.stock.food-g.stock.food-artGame.foodBalance(g))<1e-7)
+ assert.equal(environment(farmPriority(g,'fields','barley',4),'farmer').limit,environment(g,'farmer').limit+2)
+ assert.ok(!validSave({...g,fields:{maize:-1}}))
+})
+test('every map has domesticable wildlife on land and two exclusive overseas crops',()=>{
+ for(let i=0;i<24;i++){
+  const g=region();g.worldSeed=i
+  const land=atlas(g).filter(d=>!d.sea).flatMap(d=>[d.find,...localFinds(d)])
+  const sea=atlas(g).filter(d=>d.sea).flatMap(localFinds)
+  for(const key of ['wildgoats','wildsheep','wildboar','wildhorses','aurochs'])assert.ok(land.includes(key))
+  for(const key of ['potatoes','maize'])assert.ok(!land.includes(key)&&sea.includes(key))
+ }
+})
+test('outpost focus uses home supplies only for bonus production and resets on product changes',()=>{
+ let g=invest(region(),'grass','found')
+ const d=atlas(g).find(x=>x.id==='grass')
+ assert.ok(terrainProfile(d).fertility>terrainProfile(atlas(g).find(x=>x.id==='ridge')).fertility)
+ assert.equal(configureCamp(g,'grass',{plan:'mine'}),g)
+ const plain=tradeReport(g).grass.output
+ g=configureCamp(g,'grass',{plan:'farm'})
+ assert.ok(tradeReport(g).grass.output>plain)
+ assert.ok(advance(g,1).stock.wood<g.stock.wood)
+ g.stock.wood=0
+ assert.equal(tradeReport(g).grass.output,plain)
+ g.tech.push('fibres')
+ assert.equal(configureCamp(g,'grass',{product:'fibres'}).camps.grass.plan,'')
+})
+test('horses, roads, trucks and automation improve actual routes and survey times',()=>{
+ let g=farmGame();g.surveyed=[];g.herd.other={horses:2}
+ const d=atlas(g).find(x=>x.id==='bend')
+ assert.equal(surveySpeed(g,d),1.5)
+ const n=sendScouts(g,'bend')
+ assert.equal(artGame.returnTime(n.trips[0],n),30)
+ assert.ok(advance(n,30).surveyed.includes('bend'))
+ const c={people:5,porters:1,tier:0,road:0,product:'food'}
+ const pack=campRates(c,d,g).limit
+ assert.ok(pack>campRates(c,d).limit)
+ g.tech.push('transport','combustion')
+ assert.equal(haulage(g,{...c,road:2},d).name,'Motor trucks')
+ g.tech.push('ai')
+ assert.ok(haulage(g,{...c,road:2},d).bonus>1)
+})
+test('civilisation identity follows accumulated activity and can shift',()=>{
+ const g=region();g.activity={farmer:1000}
+ assert.equal(identity(g).title,'Agrarian')
+ g.activity.shipments=2000
+ assert.equal(identity(g).title,'Mercantile')
+ assert.ok(Math.abs(identity(g).scores.reduce((s,x)=>s+x.share,0)-1)<1e-9)
+})
+test('animal-specific discoveries need real care and surveys can establish livestock without goats',()=>{
+ const g=farmGame();g.herd.goats=0;g.discoveries=['wildsheep']
+ g.surveyed=[];g.population=5;g.workers={animalkeeper:1};g.stock.food=400
+ g.tech=g.tech.filter(t=>!['shearing','milking','saddles'].includes(t))
+ const n=advance(g,300)
+ assert.ok(n.herd.other.sheep>=2&&n.tech.includes('shearing'))
+ assert.ok(!n.tech.includes('saddles')&&!n.tech.includes('milking'))
+ assert.equal(n.herd.goats,0)
 })

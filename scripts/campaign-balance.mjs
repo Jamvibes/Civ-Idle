@@ -1,7 +1,7 @@
-import {sendScouts,invest,configureCamp,regionalPeople,idlePeople,advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
+import {farmPriority,stockList,sendScouts,invest,configureCamp,regionalPeople,idlePeople,advance,initialState,visibleConcepts,chooseWork,availableWorks,assign,technologies,validSave,changeCrew,chooseMethod} from '../lib/game.ts'
 import {pathToFileURL} from 'node:url'
 
-export function campaign(seed,expand=false,upgrade=false){
+export function campaign(seed,expand=false,upgrade=false,specialise=false){
  let g=initialState();g.paused=false;g.randomSeed=seed;g.worldSeed=seed;g.workers={hunter:2,gatherer:3}
  const times={}
  for(let t=10;t<=60000;t+=10){
@@ -48,6 +48,14 @@ export function campaign(seed,expand=false,upgrade=false){
       founder:'moulds',scribe:'stamps',steelworker:'furnace',technician:'assembly',
     }))if(!g.methods?.[role]||g.methods[role]!==id)g=chooseMethod(g,role,id)
   }
+  if(specialise){
+    for(const a of stockList(g))if(!a.weight)g=farmPriority(g,'breeding',a.id,2)
+    for(const crop of ['wheat','barley','rice','maize','potatoes']){
+      if(!g.fields?.[crop])g=farmPriority(g,'fields',crop,2)
+    }
+    if(g.camps?.grass&&!g.camps.grass.plan)g=configureCamp(g,'grass',{plan:'farm'})
+    if(g.camps?.ridge?.product==='ore'&&!g.camps.ridge.plan)g=configureCamp(g,'ridge',{plan:'mine'})
+  }
   if(g.mars&&!g.mars.crew.solar){
    for(const [task,n] of Object.entries({solar:17,ice:18,oxygen:17,crops:21,science:10,construction:5}))g.mars=changeCrew(g.mars,task,n)
   }
@@ -60,8 +68,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  console.log(technologies.length,'discoveries. Times in simulated seconds.')
  for(let seed=1;seed<=8;seed++){
   const expand=process.argv.includes('--world')
-  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0,expand,process.argv.includes('--upgrade'))
+  const {g,times}=campaign(Math.imul(seed,2654435761)>>>0,expand,process.argv.includes('--upgrade'),process.argv.includes('--specialise'))
   console.log(seed,times,g.population,regionalPeople(g),validSave(g))
-  if((expand&&(!times.firstCamp||!times.ocean))||!times.stars||!validSave(g)||g.tech.length!==technologies.length)process.exitCode=1
+  if((expand&&(!times.firstCamp||!times.ocean))||!times.stars||!validSave(g)||technologies.some(t=>!g.tech.includes(t.id)&&
+    ((expand&&process.argv.includes('--specialise'))||!['shearing','milking','saddles'].includes(t.id))))process.exitCode=1
  }
 }

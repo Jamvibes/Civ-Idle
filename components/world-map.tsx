@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   type Game,type Investment,type Camp,type District,atlas,knownLand,worldOpen,
   surveyRoutes,sendScouts,expeditions,recallScouts,returnTime,routeNeed,percentChange,localYield,seaLanes,seaAccess,luxuries,exportCost,idlePeople,explorers,regionalPeople,
-  investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
+  localFinds,terrainProfile,regionalPlans,surveySpeed,identity,investment,invest,configureCamp,campRates,tradeReport,specialties,roadNames,beds,stores,
   resources,compendium,campNames
 } from '@/lib/game';
 
@@ -38,13 +38,13 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
   const c=g.camps?.[selected];
   const flows=tradeReport(g);
   const f=flows[selected];
-  const info=d&&c?campRates(c,d):null;
+  const info=d&&c?campRates(c,d,g):null;
   const sites=Object.keys(g.camps||{}).length;
   const title=(p:District)=>explored(p.id)?p.name:travelling(p.id)?'Exploring':!open.some(r=>r.id===p.id)?'Locked':
     ({bend:'Riverbed',grass:'Plains',bank:'Bluffs',reeds:'Marsh',forest:'Forest',grove:'Valley',
       coast:'Estuary',lake:'Streams',ridge:'Ridge',peaks:'Summit',sea0:'Seabirds',sea1:'Current',
       sea2:'Peaks',sea3:'Ocean',sea4:'Winds',sea5:'Swell'} as Record<string,string>)[p.id];
-  const update=(patch:Partial<Pick<Camp,'people'|'product'|'porters'|'automatic'|'relay'>>)=>onChange(n=>configureCamp(n,selected,patch));
+  const update=(patch:Partial<Pick<Camp,'plan'|'people'|'product'|'porters'|'automatic'|'relay'>>)=>onChange(n=>configureCamp(n,selected,patch));
   const color=(id:string)=>{
     const flow=flows[id];
     if(!flow||!g.camps?.[id]?.people)return '';
@@ -72,7 +72,7 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
     {trips.length>0&&<div className="parties">
       {trips.map(t=><button key={t.id} className="atlas-trip" aria-pressed={t.id===selected} onClick={()=>select(t.id)}>
         <LineArt id="compass" size={18}/>{land.find(x=>x.id===t.id)?.clue}
-        <small>{t.team??2} explorers · {returnTime(t)}s {g.paused?'paused':'left'}</small>
+        <small>{t.team??2} explorers · {returnTime(t,g)}s {g.paused?'paused':'left'}</small>
       </button>)}
     </div>}
     <div className="atlas-body">
@@ -112,6 +112,14 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
           {land.map(p=><option key={p.id} value={p.id}>{explored(p.id)?p.name:p.clue}</option>)}
         </select>
         {!d?<><h3>{worldOpen(g)?'Choose a route':'Beyond the camp'}</h3>
+          <div className="heritage">
+            <h4>{identity(g).title} civilisation</h4>
+            <small>Your strongest tradition follows accumulated work, voyages and deliveries. It can change as you play.</small>
+            {identity(g).scores.map(row=><div key={row.name}>
+              <strong><LineArt id={row.art} size={18}/>{row.name} · {fmt(row.share*100)}%</strong>
+              <progress max={1} value={row.share}/><small>{row.practice}</small>
+            </div>)}
+          </div>
           {!worldOpen(g)?<p>Discover tracking or reach 100 gatherer worker-seconds to reveal the first paths. Gathering practice · {Math.min(100,Math.floor(g.activity?.gatherer||0))} / 100</p>:<>
             <p>Select a route. Crews return with a find and supplies. Local yields apply only to outposts. Establish one with village traditions and 30 residents.</p>
             {offshore?<p>{g.tech.includes('navigation')?'Survey nearby islands to chart more distant voyages.':'Survey nearby islands first. Engineering, Sailing and 150 lifetime freight unlock Ocean navigation.'}</p>:
@@ -129,9 +137,10 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
             <p>Select another uncharted region to send another party. Recall ends this trip without returning the food.</p>
             <button onClick={()=>onChange(n=>recallScouts(n,d.id))}>Recall explorers</button></>:!open.some(x=>x.id===d.id)?
             <p>{routeNeed(g,d)}</p>:<>
+              {surveySpeed(g,d)>1&&<p>{d.sea?'Navigation':'Mounted scouts'} · {percentChange(surveySpeed(g,d)-1)} travel speed</p>}
               <label>Explorers · {team}<input type="range" min={2} max={6} value={team} onChange={e=>setTeam(+e.target.value)}/></label>
               <p>{fmt(g.stock.food)} food in reserve · {fmt(idle)} idle. A larger party travels faster. Each destination can host one expedition at a time.</p>
-              <button disabled={idle<team||g.stock.food<d.food} onClick={()=>onChange(n=>sendScouts(n,d.id,team))}>Send · {d.food} food · {Math.ceil(d.seconds*2/team)}s</button>
+              <button disabled={idle<team||g.stock.food<d.food} onClick={()=>onChange(n=>sendScouts(n,d.id,team))}>Send · {d.food} food · {Math.ceil(d.seconds*2/team/surveySpeed(g,d))}s</button>
               {g.stock.food<d.food&&<p>Gather {fmt(d.food-g.stock.food)} more food.</p>}
               {idle<team&&<p>Release {team-idle} more from the settlement.</p>}
             </>}
@@ -140,6 +149,11 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
           <p>{d.terrain} · {d.distance} travel stages</p>
           <p>{compendium.find(x=>x.id===d.find)?.name} recorded
             {load&&(load.amount?' · Returned with '+fmt(load.amount)+' '+label(load.good):' · No room for cargo')}</p>
+          {localFinds(d).map(id=><div key={id} className="local-grade"><LineArt id={id} size={22}/>{compendium.find(x=>x.id===id)?.name}</div>)}
+          <h4>Regional suitability</h4>
+          {Object.entries(terrainProfile(d)).map(([k,v])=><div className="land-rating" key={k}>
+            <span>{k}</span><progress max={180} value={v}/><small>{v>=140?'Excellent':v>=110?'Good':v>=90?'Fair':'Limited'}</small>
+          </div>)}
           <h4>Local yields vs base</h4>
           {d.goods.filter(k=>specialties(g,d).includes(k)).map(k=>
             <div className="local-grade" key={k}><LineArt id={k} size={20}/>{label(k)} <strong>{percentChange(localYield(d,k)/100-1)}</strong>
@@ -152,11 +166,18 @@ export default function WorldMap({game:g,onChange,openHome}:Props){
               <button disabled={idle<1||c.people>=beds[c.tier]} onClick={()=>update({people:c.people+1})}>+1</button>
               <button disabled={!c.people} onClick={()=>update({people:0})}>Recall all</button></div>
             <label>Specialisation<select value={c.product} onChange={e=>update({product:e.target.value})}>
-              {specialties(g,d).map(k=><option key={k} value={k}>{label(k)}{!d.goods.includes(k)?' · process locally':''}</option>)}
+              {specialties(g,d).map(k=><option key={k} value={k}>{label(k)}{!d.goods.includes(k)?' · local':''}</option>)}
             </select></label>
+            <label>Regional focus<select value={c.plan||''} onChange={e=>update({plan:e.currentTarget.value})}>
+              {regionalPlans(g,d,c.product).map(p=><option key={p.id} value={p.id}>{p.name}{p.id?' · '+percentChange(p.bonus)+' output':''}</option>)}
+            </select></label>
+            {info.plan?<p>{!info.ready?(c.product==='fibres'?'Tend sheep at home to supply this pasture.':'Establish a herd of two at home.') :
+              'Requests '+fmt(info.demand)+' '+label(info.plan.supply)+'/s from home · '+percentChange(info.premium)+' output at current supply.'} Shortages preserve basic production.</p>:
+              <small>Focus options depend on local goods and discoveries. Changing goods resets the focus.</small>}
+            <p>{info.transport.name} · {percentChange(info.transport.bonus)} hauling capacity</p>
             <label>Porters · {info.porters} / {c.people}<input type="range" min={0} max={c.people} disabled={!c.people||c.automatic} value={info.porters} onChange={e=>update({porters:+e.target.value})}/></label>
             {g.tech.includes('administration')&&<label><input type="checkbox" checked={c.automatic} onChange={()=>update({automatic:!c.automatic})}/> Auto-assign porters and use spare relay capacity</label>}
-            {!d.goods.includes(c.product)&&<p>Local workers collect and process the raw material here. Only finished goods need transport.</p>}
+            {!d.goods.includes(c.product)&&<p>Local workers produce these goods for export.</p>}
             <p>{c.people-info.porters} producers · {fmt(info.rate)} {label(c.product)} each/s</p>
             <p>{(d.sea?seaLanes:roadNames)[c.road]} · {fmt(f.sent)} / {fmt(f.limit)} shipped/s<br/>Local production · {fmt(f.output)}/s<br/>Food upkeep · {fmt(f.food)}/s</p>
             {c.people===0?<p>Unstaffed. Stored goods are safe.</p>:f.fed<1?<p className="congested">Short of food or inbound capacity. Increase food or add porters.</p>:f.waiting&&<p className="busy">{f.sent>=f.limit-1e-6?'Exports limited. Add porters or upgrade the route.':'Check storage at home.'}</p>}

@@ -51,7 +51,7 @@ export default function BuilderFocus({game,onChange,rows=crewPreview(game)}:{
             }}>
               <option value="">{id==='upgrades'?'Upgrade all':'Continuous'}</option>
               <option value="total">Stop at total</option>
-              {id!=='upgrades'&&<option value="spare">{id==='shelters'?'Extra beds':'Spare goat spaces'}</option>}
+              {id!=='upgrades'&&<option value="spare">{id==='shelters'?'Extra beds':'Spare livestock spaces'}</option>}
             </select>
             {rule.mode&&<input type="number" aria-label={name+' target'} min={0} max={10000000000}
               value={rule.target}

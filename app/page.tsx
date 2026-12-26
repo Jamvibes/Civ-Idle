@@ -41,7 +41,7 @@ import WorldMap from '@/components/world-map';
 import ConceptMap from '@/components/concept-map';
 import { Progress } from '@/components/ui/progress';
 import {
-  currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
+  identity, localFinds, currentTask, idlePeople, expeditions, returnTime, regionalPeople, surveyRoutes, atlas, surveySummary, luxuries, exportCost, workStatus, builderSpeed, methodUnlocks, percentChange, builderUpgrades, labourCost, workFraction,
   developColony, tasks, type Colony, availableCrew, colonyRates, changeCrew, experimentHint, foodBalance, growthBatch, initialState, built, tradeGoods, chapterTitle, nextGoal, availableWorks, chooseWork, works,
   compendium,
   restartGame,
@@ -511,7 +511,7 @@ export default function Home() {
           <p className="record">
             {Math.floor(game.time / 60)} minutes of history
             <br />
-            {game.tech.length} discoveries made
+            {game.tech.length} discoveries made<br/>{identity(game).title} civilisation
           </p>
         </aside>
         <section className="workspace">
@@ -575,7 +575,7 @@ export default function Home() {
             {report.notes.length?report.notes.map((line,i)=><p key={i}>{line}</p>):<p>No major changes. Check storage and worker assignments.</p>}
           </section>}
           {tab!=='world'&&(options.length>0||trips.length>0||!!game.surveyed?.length)&&<button className="world-link" onClick={()=>setTab('world')}>
-            <span><LineArt id="compass" size={19}/> World · {trips.length?trips.length+' expedition'+(trips.length===1?'':'s')+' · next return in '+duration(Math.min(...trips.map(returnTime))):options.length?options.length+' routes to explore':(game.surveyed?.length||0)+' territories surveyed'}</span>
+            <span><LineArt id="compass" size={19}/> World · {trips.length?trips.length+' expedition'+(trips.length===1?'':'s')+' · next return in '+duration(Math.min(...trips.map(t=>returnTime(t,game)))):options.length?options.length+' routes to explore':(game.surveyed?.length||0)+' territories surveyed'}</span>
             <span>{regionalPeople(game)?regionalPeople(game)+' regional residents · ':''}Open map →</span>
           </button>}
           {(['mars','stars'] as const).map(world=>{
@@ -788,7 +788,7 @@ export default function Home() {
                                 <p>{e.description}</p>
                                 <small>
                                   Found by{' '}
-                                  {e.job === 'hunter' ? 'hunters' : 'gatherers'}{atlas(game).some(r=>r.find===e.id)?' or scouts':''}
+                                  {e.job==='survey'?'scouts':e.job === 'hunter' ? 'hunters' : 'gatherers'}{e.job!=='survey'&&atlas(game).some(r=>r.find===e.id||localFinds(r).includes(e.id))?' or scouts':''}
                                 </small>
                               </article>
                             ))}
@@ -839,8 +839,11 @@ export default function Home() {
                               id==='powerTime'?v+' seconds with stored power':
                               id==='independence'?v+' seconds of self-sufficiency':
                               id==='shelterbuilder' ? 'Shelter construction · '+v+' seconds of practice' :
-                              id==='goatgrowth' ? v+' goats raised' :
-                              ((jobs.find(j=>j.id===id.replace(/Team$/,''))?.name||'Goat care')+(id.endsWith('Team')?' team':''))+' · '+v+' seconds of practice')
+                              id==='dairyCare'?v+' seconds tending goats or cattle':
+                              id==='sheepCare'?v+' seconds tending sheep':
+                              id==='horseCare'?v+' seconds tending horses':
+                              id==='goatgrowth' ? v+' animals raised' :
+                              ((jobs.find(j=>j.id===id.replace(/Team$/,''))?.name||'Livestock care')+(id.endsWith('Team')?' team':''))+' · '+v+' seconds of practice')
                           ].filter(Boolean).join(' · ') || 'Discovered through exploration'}
                         </small>
                         <span className="discovery-status">

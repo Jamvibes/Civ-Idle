@@ -1,6 +1,14 @@
 // 32-unit silhouettes. Two illuminated junctions anchor each drawing.
 type Drawing = [string,number,number,number,number];
 export const drawings:Record<string,Drawing>={
+  wildsheep:['M7 21Q1 20 5 14Q2 8 10 8Q14 2 19 8Q25 5 25 12L30 13L27 20L22 18Q19 24 15 21Q10 25 7 21ZM9 22V28M19 21V28M21 12L22 18M24 14H25',10,8,27,20],
+  aurochs:['M9 11Q2 11 2 3L11 8H21L30 3Q30 11 23 11L21 24L18 28H14L11 24ZM9 13L3 12L7 17L10 16M23 13L29 12L25 17L22 16M12 21H20M13 15H14M18 15H19',11,8,21,8],
+  wildhorses:['M5 29L8 16L15 7L16 2L20 6L24 5L23 10L29 18L26 22L18 18L17 24L21 29ZM8 16L3 19L8 9L15 7M10 28L14 17L19 10M21 12H22',15,7,26,22],
+  maize:['M16 28Q7 21 10 8Q16 0 22 8Q24 18 16 28ZM16 28Q3 26 3 11L13 21M16 28Q28 24 29 12L20 20M16 6V21M10 11H22M10 16H21',16,6,16,28],
+  potatoes:['M3 22Q1 13 12 14L20 18Q25 28 12 29Q5 29 3 22ZM14 14Q14 5 23 5Q31 7 29 15Q27 22 21 22M9 20H10M15 24H16M22 11H23',12,14,23,5],
+  milking:['M11 3H21V7L19 8L24 15V28H8V15L13 8L11 7ZM8 17Q13 14 17 17Q21 19 24 17M13 8H19',8,17,24,17],
+  saddles:['M4 8L10 5Q14 16 24 8L28 4L30 14L22 17L18 24H11L8 16L2 14ZM11 18L7 28H16L14 19',10,5,22,17],
+  combustion:['M3 24V10H17V24ZM17 14H24L29 20V24H17M21 14V20H29M6 24a3 3 0 1 0 6 0M20 24a3 3 0 1 0 6 0M4 6H14',17,10,29,20],
   gold:['M2 24L6 16H15L19 24ZM13 24L17 16H26L30 24ZM9 14L13 6H21L25 14ZM17 1V4M5 8L8 10M26 9L29 6',13,6,26,16],
   silver:['M3 20L9 7L22 4L29 14L23 26L10 28ZM9 7L14 15L29 14M14 15L10 28M14 15L23 26M14 15L22 4',14,15,22,4],
   spices:['M2 20Q5 29 16 29Q27 29 30 20ZM5 20L11 13L18 10L26 20M15 10Q6 11 5 3Q14 2 15 10ZM18 10Q20 1 28 3Q26 11 18 10ZM12 17L14 16M19 15L20 17',5,3,28,3],
@@ -102,7 +110,7 @@ export const drawings:Record<string,Drawing>={
   Fields:['M2 21Q12 16 29 26M3 26L12 21M10 29L17 23M15 18Q22 14 30 20M9 14a5 5 0 1 1 10-1M14 3V5M5 7L7 9M23 6L21 8',2,21,30,20],
 };
 export const associations:Record<string,string>={
-  navigation:'compass',cookingFire:'heat',grove:'forest',ridge:'peaks',bend:'river',wildgoats:'goats',claydeposit:'bank',fibreplants:'fibres','fallen-branches':'wood',rice:'wheat',barley:'wheat',flax:'herbs',stream:'river',
+  shearing:'wildsheep',navigation:'compass',cookingFire:'heat',grove:'forest',ridge:'peaks',bend:'river',wildgoats:'goats',claydeposit:'bank',fibreplants:'fibres','fallen-branches':'wood',rice:'wheat',barley:'wheat',flax:'herbs',stream:'river',
   Crafts:'cordmaker',Metals:'smith',Industry:'steelworker',Research:'scholar',Space:'pilot',
   stoneaxes:'woodcutter',clayworking:'claydigger',cordage:'cordmaker',stonepoints:'knapper',basketry:'gatherer',sheltermaking:'shelters',dwellings:'home',woodworking:'wood',spearmaking:'hunter',fishing:'fisher',netting:'fisher',fire:'heat',knives:'tanner',hidepreparation:'hideworker',tracking:'compass',ambush:'hunter',group:'population',bows:'hunter',tradition:'firewood',dogs:'wolves',hooks:'fisher',canoes:'river',smoking:'cooking',roasting:'cooking',seeds:'wheat',agriculture:'farmer',animalkeeping:'animalkeeper',herdmanagement:'enclosures',breeding:'goats',community:'population',selection:'wheat',sickles:'farmer',irrigation:'river',plough:'farmer',surplus:'food',preservation:'pottery',grinding:'wright',medicine:'herbs',linen:'clothing',mammothhunt:'mammoths',
   prospecting:'ore',pits:'burner',smelting:'smelter',chisels:'smith',tinwashing:'tinwasher',casting:'founder',bronzeBlades:'bronze',writing:'scribe',stewards:'tablets',deepMining:'miner',rotation:'grass',ironworking:'smith',transport:'carter',census:'population',accounting:'tablets',academy:'scholar',administration:'temple',engineering:'parts',mills:'wright',bureaucracy:'tablets',printing:'learning',coalfields:'coal',steam:'steelworker',factory:'steelworker',electricity:'energy',turbines:'wright',electronics:'circuits',computing:'compute',ai:'circuits',modern:'city',rocketry:'pilot',mars:'orbit',terraform:'herbs',pack:'hunter',brewing:'pottery',alloys:'bronze',university:'scholar',batteries:'energy',

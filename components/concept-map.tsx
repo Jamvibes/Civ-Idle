@@ -35,7 +35,7 @@ import {
   jobInputs,
   crewPreview,
   settlementNeeds,
-  herdActivity,
+  herdActivity, crops, fieldMix, headCount, stockList, farmPriority, releaseAnimal,
   type Game,
 } from '@/lib/game';
 
@@ -161,6 +161,7 @@ export default function ConceptMap({
   const details = job ? productionDetails(game,job.id) : [];
   const precise = (v:number) => v.toLocaleString('en',{maximumFractionDigits:3});
   const animals = herdActivity(game);
+  const priorities=<><option value={0}>Off</option><option value={1}>Low</option><option value={2}>Normal</option><option value={4}>High</option></>;
   const project=works.find(w=>w.id===game.work);
   const crew=crewPreview(game);
   const concepts: Record<
@@ -173,13 +174,13 @@ export default function ConceptMap({
       summary:project?Math.floor(workFraction(game,project)*100+1e-8)+'% built':'No project',
     },
     goats: {
-      name: 'Goat herd',
-      description: `Establishment: ${number((game.herd?.establishment || 0) * 100)}%. ${number(animals.tended)} goats tended, producing ${number(animals.output)} food/s and consuming ${number(animals.feed)} food/s. Keepers automatically grow the herd toward enclosure capacity. Animals remain safe when food or labour runs out.`,
-      summary: `${number(game.herd?.goats || 0)} / ${animals.capacity} goats`,
+      name: 'Livestock',
+      description: `${number(animals.tended)} animals tended, producing ${number(animals.output)} food/s and consuming ${number(animals.feed)} food/s. Keepers automatically grow the herd toward enclosure capacity. Animals remain safe when food or labour runs out.`,
+      summary: `${number(headCount(game))} / ${animals.capacity}`,
     },
     enclosures: {
       name: 'Enclosures',
-      description: `Each enclosure holds 8 goats and costs 20 wood plus 10 cord. Builders keep construction progress during shortages. Next enclosure: ${number((game.herd?.enclosureProgress || 0) * 100)}%.`,
+      description: `Each enclosure holds 8 animals and costs 20 wood plus 10 cord. Builders keep construction progress during shortages. Next enclosure: ${number((game.herd?.enclosureProgress || 0) * 100)}%.`,
       summary: `${game.herd?.enclosures || 0} built · ${number((game.herd?.enclosureProgress || 0) * 100)}% next`,
     },
     shelters: {
@@ -307,6 +308,8 @@ export default function ConceptMap({
       label: `${number(heat.potteryUsed)} / ${number(heat.potteryDemand)} heat/s`,
       kind: 'input',
     });
+  if(animals.wool)edges.push({from:'goats',to:'fibres',kind:'output',label:number(animals.wool)+' wool fibres/s'});
+  if(game.fields&&fieldMix(game).flax)edges.push({from:'farmer',to:'fibres',kind:'output',label:number(fieldMix(game).flax*100)+'% flax'});
   for (const j of availableJobs) {
     if (j.id === 'animalkeeper')
       edges.push(
@@ -325,7 +328,7 @@ export default function ConceptMap({
         {
           from: 'enclosures',
           to: 'goats',
-          label: `${animals.capacity} goat capacity`,
+          label: `${animals.capacity} spaces`,
           kind: 'output',
         },
         {
@@ -663,7 +666,7 @@ export default function ConceptMap({
                           aria-hidden="true"
                           className="food-growth-fill"
                           style={{
-                            height: `${100 * (n.id === 'goats' ? (game.herd?.goats ? Math.min(1, game.herd.goats / Math.max(1, animals.capacity)) : game.herd?.establishment || 0) : game.herd?.enclosureProgress || 0)}%`,
+                            height: `${100 * (n.id === 'goats' ? (headCount(game) ? Math.min(1, headCount(game) / Math.max(1, animals.capacity)) : game.herd?.establishment || 0) : game.herd?.enclosureProgress || 0)}%`,
                           }}
                         />
                       )}
@@ -768,7 +771,7 @@ export default function ConceptMap({
                 <p>
                   {(job?.id === 'animalkeeper' &&
                         game.tech.includes('herdmanagement')
-                      ? 'Each keeper now tends up to 6 goats. Food and enclosure requirements still apply.' +
+                      ? 'Each keeper now tends up to 6 animals. Food and enclosure requirements still apply.' +
                         (game.tech.includes('breeding')
                           ? ' Breeding experience gives +25% herd growth.'
                           : '')
@@ -858,6 +861,38 @@ export default function ConceptMap({
                   {technologies.filter(t=>builderUpgrades[t.id]&&game.tech.includes(t.id)).map(t=>
                     <small key={t.id}>{t.name} {percentChange(builderUpgrades[t.id])}<br/></small>)}
                 </>}
+                {(selected==='goats'||job?.id==='animalkeeper')&&<section className="husbandry">
+                  <h4>Livestock · {number(headCount(game))} / {animals.capacity}</h4>
+                  <p>{!animals.capacity?'Enable enclosures in Builders.':!game.workers.animalkeeper?'Assign animal keepers to begin.':animals.next?
+                    'Domesticating '+animals.next.name+' · '+number(100*(game.herd?.establishment||0))+'%':
+                    animals.capacity-headCount(game)<2?'A new species needs two free spaces. Build more enclosures or release animals.':'Higher priorities receive a larger share of births.'}</p>
+                  <p>Off stops breeding. Keepers still feed the animals. Each new pair takes 100 keeper-seconds.</p>
+                  {stockList(game).map(a=><div key={a.id} className="farm-row">
+                    <strong><LineArt id={a.find} size={24}/>{a.name} · {number(a.count)}</strong>
+                    <small>{a.benefit}</small>
+                    <small>{number(a.food+(['goats','cattle'].includes(a.id)&&game.tech.includes('milking')?.12:0))} food/s · {number(a.feed*(1-fieldMix(game).feed))} feed/s per tended animal</small>
+                    <label>Breeding <select aria-label={a.name+' breeding'} value={a.weight} onChange={e=>{
+                      const v=Number(e.target.value);onChange(g=>farmPriority(g,'breeding',a.id,v))
+                    }}>{priorities}</select></label>
+                    {!!a.count&&a.weight===0&&<button onClick={()=>onChange(g=>releaseAnimal(g,a.id))}>Release {number(Math.min(1,a.count))}</button>}
+                  </div>)}
+                  <p>{number(animals.tended)} tended · {number(animals.output-animals.feed)} net food/s · {number(animals.wool)} wool fibres/s</p>
+                  <small>Hunt or explore grasslands, forests and highlands to find more species.</small>
+                </section>}
+                {job?.id==='farmer'&&<section className="husbandry">
+                  <h4>Crop priorities</h4>
+                  <p>Divide the harvest between crops. With all priorities off, farmers grow a mixed food crop.</p>
+                  {crops.filter(c=>game.discoveries?.includes(c.id)).map(c=><div className="farm-row" key={c.id}>
+                    <strong><LineArt id={c.id} size={24}/>{c.name} · {number(fieldMix(game).share(c.id)*100)}%</strong>
+                    <small>{c.note} at full allocation</small>
+                    <label>Priority <select aria-label={c.name+' priority'} value={game.fields?.[c.id]||0} onChange={e=>{
+                      const v=Number(e.target.value);onChange(g=>farmPriority(g,'fields',c.id,v))
+                    }}>{priorities}</select></label>
+                  </div>)}
+                  <p>{percentChange(fieldMix(game).bonus)} base harvest · {number(fieldMix(game).plots)} extra plots · {percentChange(-fieldMix(game).feed)} livestock feed</p>
+                  {fieldMix(game).flax>0&&<p>Every two units of harvest allocated to flax yield one fibre. Food estimates include this diversion.</p>}
+                  <small>Gather wild plants and survey new lands for seeds.</small>
+                </section>}
                 {job&&recipe&&<section className="policy method-options" aria-label="Production method">
                   <strong>Production method</strong>
                   <small>Per worker per second at full supply, including current bonuses.</small>

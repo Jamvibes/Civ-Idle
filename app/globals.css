@@ -1887,3 +1887,13 @@ progress::-webkit-progress-value {background-color:#83c8b3}
 .policy.method-options button[aria-pressed=true] {background:#142f30;border-color:#98bf91}
 .method-options button span:first-child {font-weight:600}
 .method-options small {font-size:12px;color:#bacad5;line-height:1.45}
+
+.husbandry,.heritage {font-size:13px;line-height:1.5;margin:12px 0;min-width:0}
+.husbandry h4,.heritage h4 {color:#efd299;letter-spacing:.04em}
+.farm-row,.heritage>div {display:grid;gap:5px;padding:10px 0;border-top:1px solid #344856}
+.farm-row strong,.heritage strong {display:flex;align-items:center;gap:8px;color:#d5e5dc}
+.farm-row label {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.farm-row select,.farm-row button {border:1px solid #546e7b;border-radius:7px;background:#122837;color:#edf0e5;padding:7px 12px}
+.farm-row small,.heritage small {font-size:12px;color:#b4c9d2}
+.land-rating {display:grid;align-items:center;grid-template-columns:64px minmax(0,1fr) 60px;gap:6px;text-transform:capitalize;font-size:12px}
+.land-rating progress,.heritage progress {width:100%;height:6px;accent-color:#98bf91}
